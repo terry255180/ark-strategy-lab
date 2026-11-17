@@ -1906,6 +1906,22 @@ async function saveEtfListToGoogleSheet() {
 }
 
 let strengthUniverse = [], strengthBenchmarkReturn = null;
+const STRENGTH_EXCLUSIONS_KEY = "arkStrategyLab.strength.exclusions.v1";
+function getStrengthExclusions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STRENGTH_EXCLUSIONS_KEY) || "[]");
+    return new Set((Array.isArray(saved) ? saved : []).map(normalizeEtfUniverseSymbol).filter(Boolean));
+  } catch (_) {
+    return new Set();
+  }
+}
+function setStrengthExcluded(symbol, excluded) {
+  const normalized = normalizeEtfUniverseSymbol(symbol), saved = getStrengthExclusions();
+  if (!normalized) return;
+  if (excluded) saved.add(normalized);
+  else saved.delete(normalized);
+  localStorage.setItem(STRENGTH_EXCLUSIONS_KEY, JSON.stringify([...saved]));
+}
 function normalizeEtfUniverseSymbol(value) {
   let symbol = String(value || "")
     .toUpperCase()
@@ -2033,7 +2049,8 @@ async function refreshStrengthUniverse({ quiet = false } = {}) {
         name: item.name || old?.name || "",
       });
     });
-    const universe = [...universeMap.values()];
+    const exclusions = getStrengthExclusions(),
+      universe = [...universeMap.values()].filter(item => !exclusions.has(item.symbol));
     $("strengthStatus").textContent = `已從 ${payload.sheet || "Google Sheet"} 載入 ${universe.length} 檔，正在計算最近 20 個交易日…`;
     const returns = await fetchTwentyDayReturns(universe.map(item => item.symbol)),
       bySymbol = new Map(returns.map(item => [item.symbol, item])),
@@ -2070,6 +2087,7 @@ async function refreshStrengthUniverse({ quiet = false } = {}) {
 }
 async function updateStrengthUniverse(operation, symbol, name = "") {
   await postGoogleSheetAction("updateEtfUniverse", { operation, symbol, name });
+  setStrengthExcluded(symbol, operation === "remove");
   await refreshStrengthUniverse({ quiet: true });
 }
 async function applyOcrRows() {
@@ -5326,12 +5344,15 @@ function bind() {
     if (!button) return;
     const symbol = button.dataset.strengthRemove;
     button.disabled = true;
+    setStrengthExcluded(symbol, true);
+    strengthUniverse = strengthUniverse.filter(item => item.symbol !== symbol);
+    renderStrengthTable();
+    $("strengthStatus").textContent = `已移除 ${symbol}，正在同步 Google Sheet…`;
     try {
-      $("strengthStatus").textContent = `正在從動態清單移除 ${symbol}…`;
-      await updateStrengthUniverse("remove", symbol);
+      await postGoogleSheetAction("updateEtfUniverse", { operation: "remove", symbol });
+      $("strengthStatus").textContent = `已移除 ${symbol}，並同步至 Google Sheet。`;
     } catch (error) {
-      $("strengthStatus").textContent = `刪除失敗：${String(error?.message || error)}`;
-      button.disabled = false;
+      $("strengthStatus").textContent = `已從此裝置移除 ${symbol}；Google Sheet 同步失敗：${String(error?.message || error)}`;
     }
   });
 }
