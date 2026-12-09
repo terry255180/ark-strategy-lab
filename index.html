@@ -269,28 +269,16 @@
         <div class="section-head wrap">
           <div>
             <h2 id="portfolioV3Title">資產總覽與目標架構 · 45 / 30 / 15 / 5 / 5</h2>
-            <p>可從 Google 試算表「紀錄」同步最新資產數字，或由下方持股庫存自動歸類並即時調整。</p>
+            <p>直接輸入五大資產金額（自動儲存在本機），或由下方持股庫存明細自動歸類。</p>
           </div>
           <div class="portfolio-v3-actions">
-            <label class="portfolio-token-inline">
-              <span>同步密碼</span>
-              <input
-                id="portfolioAccessToken"
-                type="password"
-                autocomplete="current-password"
-                placeholder="與 VISION_ACCESS_TOKEN 相同"
-              />
-            </label>
-            <button id="syncPortfolioSheetBtn" class="button primary" type="button">
-              從紀錄 Excel 同步
-            </button>
             <button id="syncPortfolioHoldingsBtn" class="button secondary" type="button">
               從庫存明細歸類
             </button>
           </div>
         </div>
         <p id="portfolioSyncStatus" class="section-note" role="status">
-          輸入下方五大類金額或按「從紀錄 Excel 同步」，系統會即時計算佔比偏離、現金底線與每月 DCA 策略。
+          輸入下方五大類金額，系統會即時計算佔比偏離、現金底線（10% / 5%）與每月 DCA 策略。
         </p>
         <div id="portfolioAllocationBar" class="portfolio-bar" aria-label="五大資產配置比例條"></div>
         <div id="portfolioSummaryStrip" class="portfolio-summary-strip"></div>
@@ -553,7 +541,7 @@
     <script src="config.js?v=5.0"></script>
     <script src="strategy-engine.js?v=2.0"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
-    <script src="app.js?v=10.0"></script>
+    <script src="app.js?v=10.2"></script>
     <script src="rebalance.js?v=2.9"></script>
     <script src="rebalance-ocr.js?v=1.9"></script>
   </body>

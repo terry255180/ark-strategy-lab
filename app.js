@@ -5746,7 +5746,6 @@ async function init() {
   void fetchCoreQuotes();
   if (CONFIG.googleSheets?.webAppUrl) await syncCentralData({ silent: true });
   if (localStorage.getItem(CONFIG.storageKeys.visionToken)) {
-    void syncPortfolioFromSheet();
     await refreshStrengthUniverse({ quiet: true });
   }
 }
