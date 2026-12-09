@@ -202,6 +202,7 @@ function calculateReturnsFromYahoo_(symbol, body) {
 function doPost(event) {
   try {
     const request = JSON.parse(event && event.postData && event.postData.contents || '{}');
+    if (request.action === 'getPortfolioSnapshot') return jsonOutput(getPortfolioSnapshot_(request));
     if (request.action === 'saveEtfList') return jsonOutput(saveEtfDailyList_(request));
     if (request.action === 'getEtfUniverse') return jsonOutput(getEtfUniverse_(request));
     if (request.action === 'updateEtfUniverse') return jsonOutput(updateEtfUniverse_(request));
@@ -217,6 +218,72 @@ function verifyVisionToken_(request) {
   const accessToken = PropertiesService.getScriptProperties().getProperty('VISION_ACCESS_TOKEN');
   if (!accessToken) throw new Error('Apps Script 尚未設定 VISION_ACCESS_TOKEN。');
   if (!request.token || request.token !== accessToken) throw new Error('AI 辨識密碼不正確。');
+}
+
+function getPortfolioSnapshot_(request) {
+  verifyVisionToken_(request);
+  const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = spreadsheet.getSheetById(SHEET_GID) || spreadsheet.getSheetByName(SHEET_NAME);
+  if (!sheet) throw new Error(`找不到 gid=${SHEET_GID} 或名稱為「${SHEET_NAME}」的工作表。`);
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return { ok: true, snapshot: null };
+  const headers = values[0].map(value => String(value).trim());
+  const indexOfAny = names => {
+    for (let i = 0; i < names.length; i++) {
+      const idx = headers.indexOf(names[i]);
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
+  const numOrNull = value => {
+    if (value === '' || value === null || value === undefined) return null;
+    const parsed = Number(String(value).replace(/[,$\sNT元]/g, ''));
+    return isFinite(parsed) ? parsed : null;
+  };
+  const colDate = indexOfAny(['日期']);
+  const colTotal = indexOfAny(['總資產']);
+  const colTwStock = indexOfAny(['台股庫存']);
+  const colUsStock = indexOfAny(['美股庫存', '美股']);
+  const colCash = indexOfAny(['預備現金', '預備現金池', '現金', '所有的台幣']);
+  const colMarketCap = indexOfAny(['市值型ETF', '市值型']);
+  const colLev2x = indexOfAny(['市值正二', '正二']);
+  const colSingle = indexOfAny(['個股波段', '個股']);
+  const colActual = indexOfAny(['現在持股(%)']);
+  const colArk = indexOfAny(['持股配置(%)']);
+
+  for (let rowIdx = values.length - 1; rowIdx >= 1; rowIdx--) {
+    const row = values[rowIdx];
+    const dateRaw = colDate >= 0 ? row[colDate] : '';
+    const totalAssets = colTotal >= 0 ? numOrNull(row[colTotal]) : null;
+    const cash = colCash >= 0 ? numOrNull(row[colCash]) : null;
+    if (!dateRaw && totalAssets === null && cash === null) continue;
+    const date = dateRaw instanceof Date
+      ? Utilities.formatDate(dateRaw, 'Asia/Taipei', 'yyyy-MM-dd')
+      : String(dateRaw || '').trim().replace(/\//g, '-');
+    const marketCapEtf = colMarketCap >= 0 ? numOrNull(row[colMarketCap]) : null;
+    const leveraged2x = colLev2x >= 0 ? numOrNull(row[colLev2x]) : null;
+    const singleStock = colSingle >= 0 ? numOrNull(row[colSingle]) : null;
+    const usEquity = colUsStock >= 0 ? numOrNull(row[colUsStock]) : null;
+    const twStockTotal = colTwStock >= 0 ? numOrNull(row[colTwStock]) : null;
+    return {
+      ok: true,
+      sheet: sheet.getName(),
+      snapshot: {
+        date,
+        totalAssets,
+        twStockTotal,
+        marketCapEtf,
+        leveraged2x,
+        cash,
+        usEquity,
+        singleStock,
+        actualAllocation: colActual >= 0 ? numOrNull(row[colActual]) : null,
+        arkAllocation: colArk >= 0 ? numOrNull(row[colArk]) : null,
+        hasSplitColumns: marketCapEtf !== null || leveraged2x !== null || singleStock !== null,
+      },
+    };
+  }
+  return { ok: true, snapshot: null };
 }
 
 function getEtfUniverse_(request) {

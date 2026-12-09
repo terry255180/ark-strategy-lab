@@ -42,6 +42,9 @@ const ETF_MASTER=Object.freeze({
   ,"00921":{name:"兆豐龍頭等權重",marketRegion:"TW",assetType:"TAIWAN_EQUITY",exposureGroup:"TAIWAN_LARGE_CAP",leveraged:false}
   ,"00949":{name:"復華日本龍頭",marketRegion:"JP",assetType:"GLOBAL_EQUITY",exposureGroup:"JAPAN_EQUITY",leveraged:false}
   ,"00646":{name:"元大S&P500",marketRegion:"US",assetType:"US_EQUITY",exposureGroup:"US_LARGE_CAP",leveraged:false}
+  ,"009816":{name:"凱基台灣TOP50",marketRegion:"TW",assetType:"TAIWAN_EQUITY",exposureGroup:"TAIWAN_LARGE_CAP",leveraged:false}
+  ,"00685L":{name:"群益臺灣加權正2",marketRegion:"TW",assetType:"LEVERAGED_TW",exposureGroup:"TAIWAN_LARGE_CAP",leveraged:true}
+  ,"2383":{name:"台光電",marketRegion:"TW",assetType:"TAIWAN_EQUITY",exposureGroup:"TAIWAN_TECH",leveraged:false}
 });
 const fieldAliases={premiumPercent:["premiumPercent","premium"],positionShares:["positionShares","arkShares"],positionAmount:["positionAmount","positionCapital"]};
 function value(row,key){for(const k of fieldAliases[key]||[key])if(row[k]!==undefined)return finite(row[k]);return null;}

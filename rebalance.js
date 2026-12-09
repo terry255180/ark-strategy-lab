@@ -6,15 +6,17 @@ const safe=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"
 const finite=n=>Number.isFinite(Number(n))?Number(n):0;
 const optional=n=>n===""||n==null?null:Number.isFinite(Number(n))?Number(n):null;
 const cap=(n,a,b)=>Math.max(a,Math.min(b,n));
-const localizedHoldingNames={"00910":"第一金太空衛星"};
+const localizedHoldingNames={"00910":"第一金太空衛星","009816":"凱基台灣TOP50","00685L":"群益臺灣加權正2","2383":"台光電"};
 const defaultHolding=()=>({identifier:"",symbol:"",name:"",shares:0,averageCost:0,costBasis:0,currentPrice:0,marketValue:0,profitAmount:0,profitPercent:0,assetType:"ETF",marketRegion:"TW",exposureGroup:"OTHER",leveraged:false,inArkToday:false,arkRank:null,daysOutOfArk:0,arkPresence5D:0,valueTag:"",heatingTag:"",periodReturns:null});
 let state={holdings:[],totalAssets:0,targetOverride:null,usRsi:null,usBias:null,usPercentile:null,usReturn:null,oddLot:C.optimizer.defaultOddLot,allowFullExit:C.optimizer.defaultFullExit},lastPlan=null,autoTarget=0,performanceLoading=false,allocationMode="market";
 const allocationColors=["#c8f23d","#6d63e8","#ef6384","#ff8a3d","#57dbc5","#a9adb3"];
 const api=window.ARKStrategyLab;
 
-// The sell engine returns an execution target in allocation percent, not currency.
+// The sell engine returns an execution target in currency (V3.0) or allocation percent.
 function calculateTargetReduction(decision,actualAllocation,totalAssets){
-  return decision?.action==="SELL"&&totalAssets>0?Math.max(0,(actualAllocation-decision.target)*totalAssets/100):0;
+  if(decision?.action!=="SELL")return 0;
+  if(Number(decision?.strategy?.suggestedAmount)>0)return Number(decision.strategy.suggestedAmount);
+  return totalAssets>0?Math.max(0,(actualAllocation-decision.target)*totalAssets/100):0;
 }
 function calculatePortfolioTotal(holdings,actualAllocation){
   const holdingValue=(holdings||[]).reduce((sum,h)=>sum+Math.max(0,finite(h.marketValue)||finite(h.shares)*finite(h.currentPrice)),0);

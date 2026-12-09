@@ -518,24 +518,34 @@ function calculateDecision(input) {
     savedExecution = (() => {
       try {
         return JSON.parse(
-          localStorage.getItem(CONFIG.storageKeys.strategyExecution) || "{}",
+          localStorage.getItem(CONFIG.storageKeys.v3ExecutionLog) || "{}",
         );
       } catch {
         return {};
       }
     })(),
-    strategyState =
-      input.strategyState !== undefined ? input.strategyState : savedExecution,
+    rule = CONFIG.portfolioStrategy?.arkRule || {},
+    hasTodayArk =
+      $("todayArk") && $("todayArk").value !== ""
+        ? true
+        : Number.isFinite(Number(input.todayArk)) && Number(input.todayArk) > 0,
     strategy = window.ARKStrategyEngine.evaluateStrategy(
       {
-        A: input.todayArk,
+        A: hasTodayArk ? input.todayArk : null,
         W: input.actualAllocation,
-        CNN: input.cnn,
-        M: input.margin,
+        cash: input.cash,
+        totalAssets: input.totalAssets,
+        price00685L: input.price00685L,
+        stepAmount: input.stepAmount || rule.stepAmount || 40000,
+        buyThreshold: rule.buyThreshold ?? 82,
+        extremeBuyThreshold: rule.extremeBuyThreshold ?? 88,
+        sellThreshold: rule.sellThreshold ?? 68,
+        normalCashFloorPct: rule.normalCashFloorPct ?? 10,
+        extremeCashFloorPct: rule.extremeCashFloorPct ?? 5,
+        targetSymbol: rule.targetSymbol || "00685L",
         history,
-        currentIndex: history.length - 1,
       },
-      strategyState,
+      savedExecution,
     ),
     action = strategy.action,
     target = strategy.targetAllocation,
@@ -545,11 +555,9 @@ function calculateDecision(input) {
         ? "DEFENSIVE_ACCUMULATION"
         : strategy.mode === window.ARKStrategyEngine.MODES.GENERAL_BUY
           ? "ACCUMULATION"
-          : strategy.mode === window.ARKStrategyEngine.MODES.ACCELERATED_SELL
-            ? "RISK_OFF"
-            : strategy.mode === window.ARKStrategyEngine.MODES.GENERAL_SELL
-              ? "DISTRIBUTION"
-              : "HOLD",
+          : strategy.mode === window.ARKStrategyEngine.MODES.GENERAL_SELL
+            ? "DISTRIBUTION"
+            : "HOLD",
     label = strategy.mode.replaceAll("_", " ");
   return {
     gap,
@@ -561,7 +569,10 @@ function calculateDecision(input) {
     label,
     urgency: calculateUrgencyScore(gap, trend, regime, action),
     arkHistory,
-    suggestedCapital: input.arkSuggestedCapital,
+    suggestedCapital:
+      action === "SELL"
+        ? -(strategy.suggestedAmount || 0)
+        : strategy.suggestedAmount || 0,
     strategy,
     adjustmentPoints: strategy.adjustmentPoints,
   };
@@ -1935,8 +1946,11 @@ function normalizeEtfUniverseSymbol(value) {
 async function postGoogleSheetAction(action, extra = {}) {
   const endpoint = CONFIG.googleSheets?.webAppUrl,
     token =
+      $("portfolioAccessToken")?.value.trim() ||
       $("strengthAccessToken")?.value.trim() ||
-      $("visionAccessToken")?.value.trim();
+      $("rebalanceVisionAccessToken")?.value.trim() ||
+      $("visionAccessToken")?.value.trim() ||
+      (localStorage.getItem(CONFIG.storageKeys.visionToken) || "").trim();
   if (!endpoint) throw new Error("尚未設定 Google Sheet Apps Script 網址");
   if (!token) throw new Error("請先輸入同步密碼");
   const response = await fetch(endpoint, {
@@ -2305,22 +2319,36 @@ function recordsWithCurrentMarket(records, input) {
   return merged.sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 function getInput() {
-  const input = {
-    todayArk: num("todayArk"),
-    currentTaiwanIndex: num("currentTaiwanIndex"),
-    actualAllocation: num("actualAllocation"),
-    arkSuggestedCapital: num("arkSuggestedCapital"),
-    cnn: num("cnn"),
-    rsi: num("rsi"),
-    margin: num("margin"),
-    arkHistory: [
-      ...SOURCE_HISTORY.slice(0, -3),
-      num("ark5D"),
-      num("ark3D"),
-      num("yesterdayArk"),
-    ],
-    previousRegime: (loadHistory().at(-1) || {}).regime,
-  };
+  const portfolio = evaluateCurrentPortfolioV3(),
+    stepRaw = $("stepAmount") ? num("stepAmount") : 40000,
+    actualInput = $("actualAllocation")?.value !== "" ? num("actualAllocation") : null,
+    actualAllocation =
+      actualInput !== null
+        ? actualInput
+        : portfolio.totalAssets > 0
+          ? portfolio.equityPct
+          : 0,
+    input = {
+      todayArk: num("todayArk"),
+      currentTaiwanIndex: num("currentTaiwanIndex"),
+      actualAllocation,
+      arkSuggestedCapital: $("arkSuggestedCapital") ? num("arkSuggestedCapital") : 0,
+      stepAmount: stepRaw > 0 ? stepRaw : 40000,
+      cash: portfolio.totalAssets > 0 || portfolio.cashAmount > 0 ? portfolio.cashAmount : null,
+      totalAssets: portfolio.totalAssets > 0 ? portfolio.totalAssets : null,
+      price00685L: v3Quotes["00685L"] ?? null,
+      price009816: v3Quotes["009816"] ?? null,
+      cnn: num("cnn"),
+      rsi: num("rsi"),
+      margin: num("margin"),
+      arkHistory: [
+        ...SOURCE_HISTORY.slice(0, -3),
+        num("ark5D"),
+        num("ark3D"),
+        num("yesterdayArk"),
+      ],
+      previousRegime: (loadHistory().at(-1) || {}).regime,
+    };
   input.strategyHistory = recordsWithCurrentMarket(
     window.centralRecords || [],
     input,
@@ -2842,56 +2870,23 @@ function renderSimilarTrendAnalysis(input = getInput()) {
 }
 function decisionReasons(input, d) {
   const r = [],
-    water = d.waterLevelState || arkWaterLevelState(input, d),
-    levels = water.levels,
-    plan = d._v2Plan,
-    extremeMode = plan?.buyMode === "EXTREME_DEPLOYMENT",
-    actualGapFillPercent = Number(
-      plan?.actualGapFillPercent ?? plan?.targetGapFillPercent ?? 0,
-    ),
-    gapFillShare = Number(
-      plan?.actualGapFillShare ??
-        (d.gap > 0 ? (actualGapFillPercent / d.gap) * 100 : 0),
-    );
+    s = d.strategy || {},
+    rule = CONFIG.portfolioStrategy?.arkRule || {};
+  if (s.reasons?.length) r.push(...s.reasons);
   r.push(
-    `實際配置比 ARK 目標${d.gap >= 0 ? "低" : "高"} ${Math.abs(d.gap).toFixed(2)}%。`,
+    `規則門檻：水位 ≥ ${rule.buyThreshold ?? 82}% 分批買進 00685L（留 10% 現金）；≥ ${rule.extremeBuyThreshold ?? 88}% 解鎖現金至 5%～10%；${rule.sellThreshold ?? 68}%～${rule.buyThreshold ?? 82}% 觀望不操作；≤ ${rule.sellThreshold ?? 68}% 分批減碼 00685L 存回現金池。`,
   );
-  if (Math.abs(d.gap) <= CONFIG.deadBand)
-    r.push("缺口位於 ±1% 的無動作區間內，因此今日不建議交易。");
-  else if (d.gap > 0)
-    r.push("目前配置不足，依缺口大小分級補足，ARK 趨勢只用來調整買進速度。");
-  else r.push("只有超出 ARK 目標的部位可列入調節範圍。");
   r.push(
     `ARK 一日變化為 ${pp(d.trend.delta1D)}，相較近十日高點為 ${pp(d.trend.drawdown)}。`,
   );
   if (input.currentTaiwanIndex > 0)
     r.push(
-      `當下加權指數 ${input.currentTaiwanIndex.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} 點，市場位置判定為「${input.marketPrediction?.label || "區間震盪"}」，已納入今日布局／調節速度。`,
+      `當下加權指數 ${input.currentTaiwanIndex.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} 點，市場位置判定為「${input.marketPrediction?.label || "區間震盪"}」。`,
     );
-  if (d.strategy?.reasons?.length)
-    r.push(`共用策略判定：${d.strategy.reasons.join("；")}。`);
-  if (extremeMode)
+  if (s.estimatedShares > 0 && input.price00685L > 0)
     r.push(
-      `今日採極端補倉：A≥80%，且 CNN≤25 或融資維持率≤166%。以方舟水位為目標，補入缺口的 75%，單日上限 3 個百分點；5 倍只代表單檔位階上限。本日依實際下單金額回算約填補 ${actualGapFillPercent.toFixed(2)} 個百分點。`,
+      `以 00685L 最新價 NT$${input.price00685L.toFixed(2)} 換算，單步 NT$${Math.round(s.suggestedAmount).toLocaleString("zh-TW")} 約為 ${s.estimatedShares.toLocaleString("zh-TW")} 股。`,
     );
-  else if (water.zone === "HIGH" && water.direction === "RISING")
-    r.push(
-      `ARK 已進入今年前 10% 高水位（≥${levels.upperDecile}%）且持續上升，代表模型提高風險承擔；一般非槓桿 ETF 最高 4 倍、槓桿 ETF 最高 3 倍，只有極端機會模式才開放非槓桿 ETF 5 倍，這個區間不賣股票。`,
-    );
-  else if (water.zone === "LOW" && water.direction === "FALLING")
-    r.push(
-      `ARK 已進入今年後 10% 低水位（≤${levels.lowerDecile}%）且持續下降，代表模型降低風險；買進限制為最多 1 倍，只有持倉超額時才分批調節。`,
-    );
-  if (d.regime === "WATCH" && d.gap <= CONFIG.buyWatchMaxGap)
-    r.push("缺口只有 1–5% 且 ARK 走弱，今日可暫停加碼並觀察。");
-  if (d.regime === "WATCH" && d.gap > CONFIG.buyWatchMaxGap)
-    r.push("目前觸發快速下降、連續深度回撤或市場極端過熱等明確停買條件。");
-  if (d.action === "SELL") {
-    const reduction = input.actualAllocation - d.target;
-    r.push(
-      `${d.strategy?.mode === window.ARKStrategyEngine.MODES.ACCELERATED_SELL ? "加速" : "一般"}調節預計降低 ${reduction.toFixed(2)} 個百分點；成交後依該模式開始冷卻。`,
-    );
-  }
   return r;
 }
 function buildAllocationSummary(d, input, market = {}) {
@@ -3697,8 +3692,10 @@ const formatDate = (value) =>
   value ? String(value).replaceAll("-", "/") : "尚未離開";
 const arkLevelFilterState = { low: true, high: true };
 function renderArkLevelRecords() {
-  const highThreshold = 80,
-    lowThreshold = 70,
+  const rule = CONFIG.portfolioStrategy?.arkRule || {},
+    highThreshold = rule.buyThreshold ?? 82,
+    lowThreshold = rule.sellThreshold ?? 68,
+    extremeThreshold = rule.extremeBuyThreshold ?? 88,
     water = {
       upperDecile: highThreshold,
       lowerDecile: lowThreshold,
@@ -3710,9 +3707,16 @@ function renderArkLevelRecords() {
         .slice(0, 4),
     ),
     annual = getAnnualArkRecords(window.centralRecords || [], year),
-    allLevels = getAnnualArkLevelRecords(annual, year, highThreshold, lowThreshold),
+    allLevels = annual
+      .filter(
+        (row) =>
+          row.arkAllocation >= highThreshold ||
+          row.arkAllocation <= lowThreshold,
+      )
+      .slice()
+      .reverse(),
     levels = allLevels.filter((row) =>
-      row.arkAllocation > highThreshold
+      row.arkAllocation >= highThreshold
         ? arkLevelFilterState.high
         : arkLevelFilterState.low,
     ),
@@ -3720,10 +3724,10 @@ function renderArkLevelRecords() {
     events = buildArkLevelEvents(annual, highThreshold, lowThreshold),
     highSummary = summarizeArkEvents(events, "HIGH"),
     lowSummary = summarizeArkEvents(events, "LOW"),
-    highCount = allLevels.filter((row) => row.arkAllocation > highThreshold).length,
+    highCount = allLevels.filter((row) => row.arkAllocation >= highThreshold).length,
     lowCount = allLevels.length - highCount;
   $("arkLevelCount").textContent =
-    `${levels.length} 筆顯示 · 高 ${highCount}／低 ${lowCount}`;
+    `${levels.length} 筆顯示 · ≥${highThreshold}% ${highCount}／≤${lowThreshold}% ${lowCount}`;
   if (!annual.length) {
     $("arkLevelRecords").innerHTML =
       `<p class="note">${year} 年目前沒有可分析的方舟水位紀錄。</p>`;
@@ -3752,7 +3756,7 @@ function renderArkLevelRecords() {
             `<article class="event-card ${event.kind.toLowerCase()}"><div class="event-card-head"><strong>${event.kind === "HIGH" ? "高水位事件" : "低水位事件"}</strong><span>${event.duration} 個交易日</span></div><dl><div><dt>進入日</dt><dd>${formatDate(event.entry.date)} · 大盤 ${formatIndex(event.entry.taiwanIndex)} · ARK ${pct(event.entry.arkAllocation, 1)}</dd></div><div><dt>區間${event.kind === "HIGH" ? "最高" : "最低"}</dt><dd>${formatDate(event.extreme.date)} · 大盤 ${formatIndex(event.extreme.taiwanIndex)} · ARK ${pct(event.extreme.arkAllocation, 1)}</dd></div><div><dt>離開日</dt><dd>${event.exit ? `${formatDate(event.exit.date)} · 大盤 ${formatIndex(event.exit.taiwanIndex)} · ARK ${pct(event.exit.arkAllocation, 1)}` : "尚未離開極端區間"}</dd></div><div><dt>區間大盤變化</dt><dd>${Number.isFinite(event.indexChange) ? `${event.indexChange >= 0 ? "+" : ""}${event.indexChange.toFixed(2)}%` : "事件進行中"}</dd></div><div><dt>進入後報酬</dt><dd>5日 ${formatReturn(event.forwardMetrics?.forwardReturns?.[5])} · 10日 ${formatReturn(event.forwardMetrics?.forwardReturns?.[10])} · 20日 ${formatReturn(event.forwardMetrics?.forwardReturns?.[20])} · 40日 ${formatReturn(event.forwardMetrics?.forwardReturns?.[40])}</dd></div><div><dt>${event.forwardMetrics?.complete ? "進入後40日最大回撤" : `截至最新（${event.forwardMetrics?.observedDays || 0}日）最大回撤`}</dt><dd>${formatReturn(event.forwardMetrics?.maxDrawdown)}</dd></div></dl></article>`,
         )
         .join("") || `<p class="note">目前尚未形成極端水位事件。</p>`
-    }</div><p class="research-warning">報酬以事件進入日的大盤指數為基準，5／10／20／40日均指後續交易日；最大回撤計算進入日起最長40個交易日內，任一期間高點至其後低點的最大跌幅。資料未滿40日會標示「截至最新」。${water.year} 年策略分界：前 10% 為 ${water.upperDecile}%、後 10% 為 ${water.lowerDecile}%。歷史規律仍不能單獨視為買賣訊號。</p></section>`;
+    }</div><p class="research-warning">報酬以事件進入日的大盤指數為基準，5／10／20／40日均指後續交易日；最大回撤計算進入日起最長40個交易日內，任一期間高點至其後低點的最大跌幅。資料未滿40日會標示「截至最新」。${water.year} 年策略分界：買進 ≥ ${highThreshold}%（解鎖現金 ≥ ${extremeThreshold}%）、賣出 ≤ ${lowThreshold}%。</p></section>`;
   const formatOptional = (value, suffix = "") =>
       value !== null && value !== "" && Number.isFinite(Number(value))
         ? `${Number(value).toFixed(1)}${suffix}`
@@ -3760,10 +3764,9 @@ function renderArkLevelRecords() {
     isLowCnn = (row) => Number.isFinite(row.cnn) && row.cnn <= 25,
     isLowMargin = (row) =>
       Number.isFinite(row.marginMaintenance) && row.marginMaintenance <= 166,
-    isTripleSignal = (row) =>
-      row.arkAllocation >= 80 && isLowCnn(row) && isLowMargin(row),
+    isExtremeUnlock = (row) => row.arkAllocation >= extremeThreshold,
     detailBlock = $("arkLevelRecords").querySelectorAll(".ark-research-block")[1];
-  detailBlock.innerHTML = `<div class="ark-level-title"><h3>極端水位日期明細</h3><div class="ark-level-filters"><label><input id="arkShowLow" type="checkbox" ${arkLevelFilterState.low ? "checked" : ""}> 顯示風控 70% 以下</label><label><input id="arkShowHigh" type="checkbox" ${arkLevelFilterState.high ? "checked" : ""}> 顯示風控 80% 以上</label></div></div><div class="ark-level-row ark-level-head"><span>日期</span><span>大盤指數</span><span>方舟持股</span><span>融資維持率</span><span>CNN</span></div>${levels.map((row) => `<div class="ark-level-row ${row.arkAllocation > highThreshold ? "level-high-row" : "level-low-row"} ${isTripleSignal(row) ? "triple-signal-row" : ""}"><span>${formatDate(row.date)}${isTripleSignal(row) ? '<em class="triple-signal-badge">三重訊號</em>' : ""}</span><strong>${formatIndex(row.taiwanIndex)}</strong><strong class="${row.arkAllocation > highThreshold ? "level-high" : "level-low"}">${pct(row.arkAllocation, 1)}</strong><strong class="${isLowMargin(row) ? "risk-alert" : ""}">${formatOptional(row.marginMaintenance, "%")}</strong><strong class="${isLowCnn(row) ? "risk-alert" : ""}">${formatOptional(row.cnn)}</strong></div>`).join("") || `<p class="note">目前沒有符合已勾選條件的紀錄。</p>`}`;
+  detailBlock.innerHTML = `<div class="ark-level-title"><h3>極端水位日期明細</h3><div class="ark-level-filters"><label><input id="arkShowLow" type="checkbox" ${arkLevelFilterState.low ? "checked" : ""}> 顯示風控 ≤ ${lowThreshold}%（賣 00685L）</label><label><input id="arkShowHigh" type="checkbox" ${arkLevelFilterState.high ? "checked" : ""}> 顯示風控 ≥ ${highThreshold}%（買 00685L）</label></div></div><div class="ark-level-row ark-level-head"><span>日期</span><span>大盤指數</span><span>方舟水位</span><span>融資維持率</span><span>CNN</span></div>${levels.map((row) => `<div class="ark-level-row ${row.arkAllocation >= highThreshold ? "level-high-row" : "level-low-row"} ${isExtremeUnlock(row) ? "triple-signal-row" : ""}"><span>${formatDate(row.date)}${isExtremeUnlock(row) ? '<em class="triple-signal-badge">≥88% 解鎖現金</em>' : ""}</span><strong>${formatIndex(row.taiwanIndex)}</strong><strong class="${row.arkAllocation >= highThreshold ? "level-high" : "level-low"}">${pct(row.arkAllocation, 1)}</strong><strong class="${isLowMargin(row) ? "risk-alert" : ""}">${formatOptional(row.marginMaintenance, "%")}</strong><strong class="${isLowCnn(row) ? "risk-alert" : ""}">${formatOptional(row.cnn)}</strong></div>`).join("") || `<p class="note">目前沒有符合已勾選條件的紀錄。</p>`}`;
   $("arkShowLow")?.addEventListener("change", (event) => {
     arkLevelFilterState.low = event.target.checked;
     renderArkLevelRecords();
@@ -3988,6 +3991,7 @@ function renderDecisionExplanation(plan, input, d) {
   return `${modeZh}：共用策略建議增加 ${Number(d.adjustmentPoints || 0).toFixed(2)} 個百分點，換算為本日總預算後，再依各檔 ETF 位階、槓桿上限與折溢價分配。${renderExecutionBuffer(plan)}`;
 }
 function renderBuyEngine(plan, input, d) {
+  if (!$("buyEngineMetrics") || !$("buyEngineExplanation")) return;
   const modeZh = {
     NORMAL: "NORMAL 一般建倉",
     ACCELERATED: "ACCELERATED 加速建倉",
@@ -4107,76 +4111,413 @@ function calculateActualGapFill(input, d, plan, positionExecution) {
     source: "ACTUAL_EXECUTION",
   };
 }
+const v3Quotes = { "00685L": null, "009816": null, updatedAt: null };
+let portfolioV3State = null;
+
+function defaultPortfolioV3State() {
+  return {
+    marketCapEtf: 0,
+    leveraged2x: 0,
+    cash: 0,
+    usEquity: 0,
+    singleStock: 0,
+    syncedDate: "",
+    source: "",
+  };
+}
+
+function loadPortfolioV3() {
+  if (portfolioV3State) return portfolioV3State;
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(CONFIG.storageKeys.portfolioV3) || "null",
+    );
+    portfolioV3State = { ...defaultPortfolioV3State(), ...(saved || {}) };
+  } catch {
+    portfolioV3State = defaultPortfolioV3State();
+  }
+  return portfolioV3State;
+}
+
+function savePortfolioV3() {
+  localStorage.setItem(
+    CONFIG.storageKeys.portfolioV3,
+    JSON.stringify(loadPortfolioV3()),
+  );
+}
+
+function evaluateCurrentPortfolioV3() {
+  const state = loadPortfolioV3(),
+    buckets = CONFIG.portfolioStrategy?.buckets || window.ARKStrategyEngine.DEFAULT_BUCKETS;
+  return window.ARKStrategyEngine.evaluatePortfolioBuckets(state, buckets);
+}
+
+async function fetchCoreQuotes() {
+  const endpoint = CONFIG.performanceEndpoint || "/api/returns";
+  try {
+    const url = new URL(endpoint, location.href);
+    url.searchParams.set("symbols", "00685L,009816");
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data.ok || !Array.isArray(data.items)) return;
+    data.items.forEach((item) => {
+      const symbol = String(item.symbol || "").toUpperCase();
+      if (Number(item.latestPrice) > 0) v3Quotes[symbol] = Number(item.latestPrice);
+    });
+    v3Quotes.updatedAt = data.asOf || new Date().toISOString();
+    renderDashboard();
+  } catch (error) {
+    console.warn("Core ETF quotes unavailable", error);
+  }
+}
+
+async function syncPortfolioFromSheet() {
+  const statusEl = $("portfolioSyncStatus");
+  if (statusEl) statusEl.textContent = "正在從 Google 試算表「紀錄」同步最新資產資料…";
+  try {
+    const result = await postGoogleSheetAction("getPortfolioSnapshot");
+    const snap = result?.snapshot;
+    if (!snap) throw new Error("試算表尚無資產資料列。");
+    const state = loadPortfolioV3();
+    if (snap.cash !== null) state.cash = Math.max(0, Math.round(snap.cash));
+    if (snap.usEquity !== null) state.usEquity = Math.max(0, Math.round(snap.usEquity));
+    if (snap.hasSplitColumns) {
+      if (snap.marketCapEtf !== null) state.marketCapEtf = Math.max(0, Math.round(snap.marketCapEtf));
+      if (snap.leveraged2x !== null) state.leveraged2x = Math.max(0, Math.round(snap.leveraged2x));
+      if (snap.singleStock !== null) state.singleStock = Math.max(0, Math.round(snap.singleStock));
+    } else if (snap.twStockTotal !== null) {
+      const currentTw = state.marketCapEtf + state.leveraged2x + state.singleStock;
+      if (currentTw > 0) {
+        const scale = snap.twStockTotal / currentTw;
+        state.marketCapEtf = Math.round(state.marketCapEtf * scale);
+        state.leveraged2x = Math.round(state.leveraged2x * scale);
+        state.singleStock = Math.max(0, Math.round(snap.twStockTotal) - state.marketCapEtf - state.leveraged2x);
+      } else {
+        // Default Taiwan stock split proportional to 45 : 30 : 5 (total 80)
+        state.marketCapEtf = Math.round((snap.twStockTotal * 45) / 80);
+        state.leveraged2x = Math.round((snap.twStockTotal * 30) / 80);
+        state.singleStock = Math.max(0, Math.round(snap.twStockTotal) - state.marketCapEtf - state.leveraged2x);
+      }
+    }
+    state.syncedDate = snap.date || "";
+    state.source = snap.hasSplitColumns ? "Google Sheet（分桶欄位）" : "Google Sheet（台股總額按比例拆算）";
+    savePortfolioV3();
+    if (snap.actualAllocation !== null && $("actualAllocation") && $("actualAllocation").value === "") {
+      $("actualAllocation").value = Number(snap.actualAllocation).toFixed(2);
+    }
+    renderPortfolioV3(true);
+    renderDashboard();
+    if (statusEl) {
+      statusEl.textContent = snap.hasSplitColumns
+        ? `已同步 ${snap.date} 試算表資產資料（總資產 NT$${Math.round(snap.totalAssets || 0).toLocaleString("zh-TW")}）。`
+        : `已同步 ${snap.date} 試算表資料（預備現金 NT$${state.cash.toLocaleString("zh-TW")}、美股 NT$${state.usEquity.toLocaleString("zh-TW")}、台股合計 NT$${Math.round(snap.twStockTotal || 0).toLocaleString("zh-TW")}）。可在下方微調台股三桶，或在試算表新增「市值型ETF」「市值正二」「個股」欄自動對應。`;
+    }
+  } catch (error) {
+    if (statusEl) statusEl.textContent = `同步失敗：${String(error?.message || error)}（請確認已輸入同步密碼並部署新版 Code.gs）`;
+  }
+}
+
+function syncPortfolioFromHoldings() {
+  const statusEl = $("portfolioSyncStatus");
+  try {
+    const raw = JSON.parse(localStorage.getItem(CONFIG.rebalance.storageKeys.state) || "null");
+    const holdings = Array.isArray(raw?.holdings) ? raw.holdings : [];
+    if (!holdings.length) {
+      if (statusEl) statusEl.textContent = "下方調節計算機尚無持股明細；請先新增或截圖辨識持股。";
+      return;
+    }
+    const sums = { marketCapEtf: 0, leveraged2x: 0, usEquity: 0, singleStock: 0 };
+    holdings.forEach((h) => {
+      const value = Math.max(0, Number(h.marketValue) || Number(h.shares || 0) * Number(h.currentPrice || 0));
+      if (!(value > 0)) return;
+      const bucket = window.ARKStrategyEngine.classifySymbolToBucket(h.symbol, h);
+      if (sums[bucket] !== undefined) sums[bucket] += value;
+    });
+    const state = loadPortfolioV3();
+    state.marketCapEtf = Math.round(sums.marketCapEtf);
+    state.leveraged2x = Math.round(sums.leveraged2x);
+    state.usEquity = Math.round(sums.usEquity);
+    state.singleStock = Math.round(sums.singleStock);
+    state.source = "持股庫存明細自動歸類";
+    savePortfolioV3();
+    renderPortfolioV3(true);
+    renderDashboard();
+    if (statusEl) {
+      statusEl.textContent = `已依下方 ${holdings.length} 筆庫存自動歸類五大桶（預備現金維持 NT$${state.cash.toLocaleString("zh-TW")}）。`;
+    }
+  } catch (error) {
+    if (statusEl) statusEl.textContent = `歸類失敗：${String(error?.message || error)}`;
+  }
+}
+
+function renderPortfolioV3(rebuildInputs = false) {
+  const grid = $("portfolioBucketsGrid"),
+    bar = $("portfolioAllocationBar"),
+    strip = $("portfolioSummaryStrip");
+  if (!grid || !bar || !strip) return;
+  const evaluation = evaluateCurrentPortfolioV3(),
+    money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`;
+
+  bar.innerHTML =
+    evaluation.totalAssets > 0
+      ? evaluation.buckets
+          .map(
+            (b) =>
+              `<div class="portfolio-bar-seg" style="width:${b.actualPct}%;background:${b.color}" title="${escapeHtml(b.label)} ${b.actualPct.toFixed(1)}%"></div>`,
+          )
+          .join("")
+      : `<div class="portfolio-bar-seg" style="width:100%;background:#1e2731"></div>`;
+
+  strip.innerHTML = [
+    ["總資產", money(evaluation.totalAssets)],
+    ["股票部位", `${money(evaluation.equityAmount)} · ${evaluation.equityPct.toFixed(1)}%`],
+    ["預備現金池", `${money(evaluation.cashAmount)} · ${evaluation.cashPct.toFixed(1)}%`],
+    [
+      "距 27.4 萬回補線",
+      evaluation.cashAmount >= (CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000)
+        ? `已達標（+${money(evaluation.cashAmount - (CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000))}）`
+        : `尚缺 ${money((CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000) - evaluation.cashAmount)}`,
+    ],
+  ]
+    .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
+    .join("");
+
+  if (rebuildInputs || !grid.children.length) {
+    grid.innerHTML = evaluation.buckets
+      .map(
+        (b) => `<div class="portfolio-bucket" style="--bucket-color:${b.color}" data-bucket-card="${b.key}">
+          <div class="portfolio-bucket-head"><strong>${escapeHtml(b.label)}</strong><span>目標 ${b.targetPct}%</span></div>
+          <div class="portfolio-bucket-desc">${escapeHtml(b.description || "")}</div>
+          <label>目前金額（元）<input type="number" min="0" step="1000" data-bucket-input="${b.key}" value="${b.amount || ""}" placeholder="0"></label>
+          <div class="portfolio-bucket-stats">
+            <span data-bucket-actual="${b.key}">實際 ${b.actualPct.toFixed(1)}%</span>
+            <small class="bucket-diff ${b.status === "OVERWEIGHT" ? "over" : b.status === "UNDERWEIGHT" ? "under" : "ok"}" data-bucket-diff="${b.key}">${b.diffPct >= 0 ? "+" : ""}${b.diffPct.toFixed(1)}%（${b.diffAmount >= 0 ? "+" : ""}${Math.round(b.diffAmount).toLocaleString("zh-TW")}）</small>
+          </div>
+        </div>`,
+      )
+      .join("");
+  } else {
+    evaluation.buckets.forEach((b) => {
+      const actualEl = grid.querySelector(`[data-bucket-actual="${b.key}"]`),
+        diffEl = grid.querySelector(`[data-bucket-diff="${b.key}"]`);
+      if (actualEl) actualEl.textContent = `實際 ${b.actualPct.toFixed(1)}%`;
+      if (diffEl) {
+        diffEl.className = `bucket-diff ${b.status === "OVERWEIGHT" ? "over" : b.status === "UNDERWEIGHT" ? "under" : "ok"}`;
+        diffEl.textContent = `${b.diffPct >= 0 ? "+" : ""}${b.diffPct.toFixed(1)}%（${b.diffAmount >= 0 ? "+" : ""}${Math.round(b.diffAmount).toLocaleString("zh-TW")}）`;
+      }
+    });
+  }
+}
+
+function renderDCAPlan(input) {
+  const grid = $("dcaPlanGrid"),
+    badge = $("dcaModeBadge");
+  if (!grid || !badge) return;
+  const dcaCfg = CONFIG.portfolioStrategy?.dca || {},
+    dca = window.ARKStrategyEngine.evaluateDCA({
+      monthlyTotal: dcaCfg.monthlyTotal ?? 20000,
+      coreSymbol: dcaCfg.coreSymbol || "009816",
+      coreAmount: dcaCfg.coreAmount ?? 10000,
+      satelliteSymbol: dcaCfg.satelliteSymbol || "00685L",
+      satelliteAmount: dcaCfg.satelliteAmount ?? 10000,
+      cashReserveThreshold: dcaCfg.cashReserveThreshold ?? 274000,
+      cash: input.cash,
+      price009816: input.price009816,
+      price00685L: input.price00685L,
+    }),
+    money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`;
+
+  badge.textContent =
+    dca.mode === "REPLENISH"
+      ? `回補模式 · 尚缺 ${money(dca.shortfall)}`
+      : "常態雙引擎 · 現金池達標";
+  badge.className = `badge ${dca.mode === "REPLENISH" ? "warning" : "buy"}`;
+
+  const coreShareText =
+    input.price009816 > 0
+      ? `009816 現價 NT$${input.price009816.toFixed(2)} · 約可買 ${(dca.core.estimatedShares || 0).toLocaleString("zh-TW")} 股`
+      : "等待 009816 行情以換算約略股數";
+
+  const satActionTitle =
+    dca.mode === "REPLENISH"
+      ? dca.satellite.toSatelliteAmount > 0
+        ? `回補現金 ${money(dca.satellite.toCashAmount)} ＋ 買 00685L ${money(dca.satellite.toSatelliteAmount)}`
+        : `存入預備現金池 ${money(dca.satellite.toCashAmount)}`
+      : `買進 00685L ${money(dca.satellite.toSatelliteAmount)}`;
+
+  const satShareText =
+    dca.satellite.toSatelliteAmount > 0 && input.price00685L > 0
+      ? `00685L 現價 NT$${input.price00685L.toFixed(2)} · 約可買 ${(dca.satellite.estimatedShares || 0).toLocaleString("zh-TW")} 股`
+      : dca.mode === "REPLENISH"
+        ? `目前預備現金 ${money(dca.cash || 0)}／目標 ${money(dca.cashReserveThreshold)} · 預計約 ${dca.monthsToFill} 個月補滿`
+        : "等待 00685L 行情以換算約略股數";
+
+  grid.innerHTML = `
+    <article class="dca-card">
+      <div class="dca-card-head">
+        <strong>① 固定核心（50%）· 009816 凱基台灣TOP50</strong>
+        <span class="badge buy">無條件執行</span>
+      </div>
+      <div class="dca-amount">${money(dca.core.amount)} / 月</div>
+      <p class="dca-meta">${escapeHtml(dca.core.rule)}</p>
+      <div class="dca-shares">${escapeHtml(coreShareText)}</div>
+    </article>
+    <article class="dca-card ${dca.mode === "REPLENISH" ? "replenish" : "normal"}">
+      <div class="dca-card-head">
+        <strong>② 動態引擎（50%）· 00685L / 預備現金池</strong>
+        <span class="badge ${dca.mode === "REPLENISH" ? "warning" : "buy"}">${dca.mode === "REPLENISH" ? "回補現金池" : "買進正二"}</span>
+      </div>
+      <div class="dca-amount">${escapeHtml(satActionTitle)}</div>
+      <p class="dca-meta">${escapeHtml(dca.satellite.rule)}</p>
+      <div class="dca-shares">${escapeHtml(satShareText)}</div>
+    </article>
+  `;
+}
+
+function recordTodayExecution() {
+  const d = window.currentDecision,
+    input = getInput(),
+    today = $("decisionDate")?.value || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+  if (!d || d.action === "HOLD") {
+    if ($("executionLogMessage")) $("executionLogMessage").textContent = "目前為觀望區間，無需記錄單步執行。";
+    return;
+  }
+  const entry = {
+    date: today,
+    action: d.action,
+    mode: d.strategy?.mode || d.action,
+    symbol: d.strategy?.symbol || "00685L",
+    amount: d.strategy?.suggestedAmount || 0,
+    arkLevel: input.todayArk,
+  };
+  localStorage.setItem(
+    CONFIG.storageKeys.v3ExecutionLog,
+    JSON.stringify({ lastExecution: entry }),
+  );
+  if ($("executionLogMessage")) {
+    $("executionLogMessage").textContent = `已記錄 ${today} ${entry.action === "BUY" ? "買進" : "賣出"} ${entry.symbol} NT$${Math.round(entry.amount).toLocaleString("zh-TW")}`;
+  }
+  renderDashboard();
+}
+
 function renderDashboard() {
   const input = getInput(),
-    d = applyArkWaterLevelDecisionPolicy(input, calculateDecision(input)),
-    plan = buildBuyV2Plan(input, d),
-    positionExecution = summarizePositionExecution(plan),
-    actualGapFill = calculateActualGapFill(input, d, plan, positionExecution),
-    reduction = Math.max(0, input.actualAllocation - d.target);
-  plan.actualGapFillPercent = actualGapFill.points;
-  plan.actualGapFillShare = actualGapFill.share;
-  d._v2Plan = plan;
+    d = calculateDecision(input),
+    s = d.strategy || {},
+    portfolio = evaluateCurrentPortfolioV3(),
+    money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`,
+    modeLabels = {
+      EXTREME_BUY: "極端恐慌 · 解鎖現金買 00685L",
+      GENERAL_BUY: "恐慌區 · 分批買 00685L",
+      GENERAL_SELL: "過熱區 · 分批賣 00685L",
+      HOLD: "觀望區間 · 不操作",
+    };
   window.currentDecision = d;
-  $("arkTarget").textContent = pct(input.todayArk);
-  $("actualValue").textContent = pct(input.actualAllocation, 2);
-  $("gapValue").textContent = pp(d.gap);
-  $("gapLabel").textContent =
-    Math.abs(d.gap) <= 1 ? "無動作區間" : d.gap > 0 ? "配置不足" : "配置超額";
+
+  $("arkTarget").textContent =
+    $("todayArk")?.value !== "" ? pct(input.todayArk) : "—";
+  if ($("actualValue")) $("actualValue").textContent = pct(input.actualAllocation, 2);
+  if ($("gapValue")) $("gapValue").textContent = pp(d.gap);
+  if ($("heroCashPool")) {
+    $("heroCashPool").textContent =
+      portfolio.totalAssets > 0 || portfolio.cashAmount > 0
+        ? money(portfolio.cashAmount)
+        : "待輸入";
+  }
+  if ($("heroCashPct")) {
+    $("heroCashPct").textContent =
+      portfolio.totalAssets > 0
+        ? `佔總資產 ${portfolio.cashPct.toFixed(1)}% · 目標 15%`
+        : "目標 15% · 回補線 27.4 萬";
+  }
+  if ($("heroCashFloor")) $("heroCashFloor").textContent = `${s.cashFloorPct ?? 10}%`;
+  if ($("heroCashUnlock")) {
+    $("heroCashUnlock").textContent =
+      s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
+        ? "已解鎖現金（≥88% 下探 5%～10%）"
+        : "常態恐慌保留 10% · ≥88% 解鎖至 5%";
+  }
+  if ($("heroPrice00685L")) {
+    $("heroPrice00685L").textContent =
+      input.price00685L > 0 ? `NT$ ${input.price00685L.toFixed(2)}` : "—";
+  }
+  if ($("heroShares00685L")) {
+    const stepShares =
+      input.price00685L > 0
+        ? Math.floor((input.stepAmount || 40000) / input.price00685L)
+        : null;
+    $("heroShares00685L").textContent =
+      stepShares !== null
+        ? `單步 ${Math.round((input.stepAmount || 40000) / 10000)} 萬 ≈ ${stepShares.toLocaleString("zh-TW")} 股`
+        : "Yahoo 行情載入中";
+  }
+
   $("trendValue").textContent = pp(d.trend.delta1D);
   $("drawdownValue").textContent = pp(d.trend.drawdown);
-  $("regimeValue").textContent = regimeZh(d.regime);
+  $("regimeValue").textContent = modeLabels[s.mode] || "觀望區間";
+  $("gapLabel").textContent =
+    s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
+      ? "水位 ≥ 88% 解鎖區"
+      : s.mode === window.ARKStrategyEngine.MODES.GENERAL_BUY
+        ? "82% ≤ 水位 < 88%"
+        : s.mode === window.ARKStrategyEngine.MODES.GENERAL_SELL
+          ? "水位 ≤ 68% 過熱區"
+          : "68% < 水位 < 82% 觀望";
+
   $("actionValue").textContent =
     d.action === "BUY"
-      ? positionExecution.totalAmount > 0
-        ? "累積建倉"
-        : "等待 ETF 截圖"
+      ? `買進 ${s.symbol || "00685L"}`
       : d.action === "SELL"
-        ? regimeZh(d.regime)
-        : "今日不交易";
+        ? `減碼 ${s.symbol || "00685L"}`
+        : "今日不操作";
   $("speedValue").textContent =
     d.action === "BUY"
-      ? plan.buyMode === "EXTREME_DEPLOYMENT"
-        ? `極端 ×${Math.min(positionExecution.multiplier, 5).toFixed(2)} · 槓桿最高 ×3`
-        : `一般 ×${Math.min(positionExecution.multiplier, 4).toFixed(2)} · 槓桿最高 ×3`
+      ? s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
+        ? "≥88% 解鎖現金"
+        : "≥82% 恐慌分批"
       : d.action === "SELL"
-        ? `${d.strategy?.mode === window.ARKStrategyEngine.MODES.ACCELERATED_SELL ? "加速" : "一般"}調節 ${d.adjustmentPoints.toFixed(2)}%`
-        : "0";
+        ? "≤68% 獲利存現金"
+        : "減少摩擦成本";
+
   $("targetExecution").textContent =
-    d.action === "SELL"
-      ? `預計降低 ${reduction.toFixed(2)}% · ${input.actualAllocation.toFixed(2)}% → ${d.target.toFixed(2)}%`
-      : d.action === "BUY"
-        ? `${plan.buyMode === "EXTREME_DEPLOYMENT" ? "極端模式 · " : ""}今日實際填補約 ${actualGapFill.points.toFixed(2)} 個百分點（剩餘缺口的 ${actualGapFill.share.toFixed(0)}%）`
-        : pct(d.target, 2);
-  $("targetCapital").textContent =
     d.action === "BUY"
-      ? positionExecution.baseAmount > 0
-        ? `NT$ ${positionExecution.totalAmount.toLocaleString("zh-TW")}`
-        : "待辨識 ETF 位階資料"
+      ? `動用預備現金買進 ${s.symbol || "00685L"}`
       : d.action === "SELL"
-        ? input.arkSuggestedCapital < 0
-          ? `NT$ ${Math.round(input.arkSuggestedCapital).toLocaleString("zh-TW")}`
-          : "請輸入負數調節金額"
-        : "—";
+        ? `賣出 ${s.symbol || "00685L"} 回收至現金池`
+        : "維持 45/30/15/5/5 現有部位";
+
+  const sharesText =
+    s.estimatedShares > 0 ? `（約 ${s.estimatedShares.toLocaleString("zh-TW")} 股）` : "";
+  $("targetCapital").textContent =
+    s.suggestedAmount > 0 ? `${money(s.suggestedAmount)}${sharesText}` : "NT$ 0";
+
   $("executionSpeed").textContent =
     d.action === "BUY"
-      ? plan.buyMode === "EXTREME_DEPLOYMENT"
-        ? `極端補倉：缺口 75%、單日最高 3 個百分點；今日單檔倍率 ×${positionExecution.multiplier.toFixed(2)}`
-        : `一般補倉：距 80% 缺口的 10%、單日最高 3 個百分點；今日單檔倍率 ×${positionExecution.multiplier.toFixed(2)}`
+      ? s.deployableCash !== null
+        ? `底線 ${s.cashFloorPct}% · 尚可動用 ${money(s.deployableCash)}`
+        : `保留底線 ${s.cashFloorPct}%（請同步總資產與現金）`
       : d.action === "SELL"
-        ? `${d.strategy?.mode === window.ARKStrategyEngine.MODES.ACCELERATED_SELL ? "35% 計算、單日最高 4%" : "50% 計算、單日最高 2%"}`
-        : "不交易";
-  $("urgencyScore").textContent = `${d.urgency} / 100`;
+        ? "回收資金全數存入預備現金池"
+        : "無需動用預備現金";
+
+  const lastExec = s.lastExecution;
+  $("urgencyScore").textContent = lastExec?.date
+    ? `${lastExec.date} ${lastExec.action === "BUY" ? "買" : "賣"} ${lastExec.symbol} ${money(lastExec.amount)}`
+    : "尚無執行紀錄";
+
   $("actionBadge").textContent = actionZh(d.action);
   $("actionBadge").className = `badge ${d.action.toLowerCase()}`;
   $("decisionReasons").innerHTML = decisionReasons(input, d)
-    .map((x) => `<li>${x}</li>`)
+    .map((x) => `<li>${escapeHtml(x)}</li>`)
     .join("");
   $("trendSummary").textContent = buildTrendSummary(d, input);
   [1, 2, 3, 5].forEach(
     (n) => ($("delta" + n + "D").textContent = pp(d.trend[`delta${n}D`])),
   );
-  renderBuyEngine(plan, input, d);
+
+  renderPortfolioV3(false);
+  renderDCAPlan(input);
   renderSparkline(input);
   renderSimilarTrendAnalysis(input);
   renderStrategyValidation();
@@ -4185,6 +4526,7 @@ function renderDashboard() {
   persistState();
 }
 function renderETFExecution() {
+  if (!$("etfCards")) return;
   const plan =
       window.currentDecision?._v2Plan ||
       buildBuyV2Plan(
@@ -5242,6 +5584,7 @@ function saveETFs() {
 function bind() {
   const visionTokenInputs = [
     $("visionAccessToken"),
+    $("portfolioAccessToken"),
     $("rebalanceVisionAccessToken"),
     $("strengthAccessToken"),
   ].filter(Boolean);
@@ -5260,7 +5603,22 @@ function bind() {
   document
     .querySelectorAll(".inputs-card input,.inputs-card select")
     .forEach((el) => el.addEventListener("input", renderDashboard));
-  $("etfCards").addEventListener("change", (event) => {
+  $("portfolioBucketsGrid")?.addEventListener("input", (event) => {
+    const key = event.target?.dataset?.bucketInput;
+    if (!key) return;
+    const state = loadPortfolioV3();
+    state[key] = Math.max(0, Number(event.target.value || 0));
+    state.source = "手動編輯";
+    savePortfolioV3();
+    renderDashboard();
+  });
+  $("syncPortfolioSheetBtn")?.addEventListener("click", syncPortfolioFromSheet);
+  $("syncPortfolioHoldingsBtn")?.addEventListener(
+    "click",
+    syncPortfolioFromHoldings,
+  );
+  $("recordExecutionBtn")?.addEventListener("click", recordTodayExecution);
+  $("etfCards")?.addEventListener("change", (event) => {
     const el = event.target,
       index = Number(el.dataset.etfIndex),
       field = el.dataset.etfField;
@@ -5281,14 +5639,14 @@ function bind() {
     saveETFs();
     renderDashboard();
   });
-  $("etfCards").addEventListener("click", (event) => {
+  $("etfCards")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove-etf]");
     if (!button) return;
     window.currentETFs.splice(Number(button.dataset.removeEtf), 1);
     saveETFs();
     renderETFExecution();
   });
-  $("ocrImages").addEventListener("change", () => {
+  $("ocrImages")?.addEventListener("change", () => {
     ocrObjectUrls.forEach(URL.revokeObjectURL);
     const max = CONFIG.imageImport.maxScreenshots,
       selected = [...$("ocrImages").files]
@@ -5311,19 +5669,19 @@ function bind() {
     if ($("ocrImages").files.length > max)
       $("ocrStatus").textContent = `一次最多辨識 ${max} 張，已取前 ${max} 張。`;
   });
-  $("runOcrBtn").addEventListener("click", recognizeArkScreenshots);
-  $("clearOcrBtn").addEventListener("click", () => resetOcrImport());
-  $("applyOcrBtn").addEventListener("click", applyOcrRows);
-  $("saveBtn").addEventListener("click", () => saveDailySnapshot());
-  $("syncBtn").addEventListener("click", () => syncCentralData());
-  $("syncLatestTradingDayBtn").addEventListener(
+  $("runOcrBtn")?.addEventListener("click", recognizeArkScreenshots);
+  $("clearOcrBtn")?.addEventListener("click", () => resetOcrImport());
+  $("applyOcrBtn")?.addEventListener("click", applyOcrRows);
+  $("saveBtn")?.addEventListener("click", () => saveDailySnapshot());
+  $("syncBtn")?.addEventListener("click", () => syncCentralData());
+  $("syncLatestTradingDayBtn")?.addEventListener(
     "click",
     syncLatestTradingDayData,
   );
-  $("strengthRefreshBtn").addEventListener("click", () =>
+  $("strengthRefreshBtn")?.addEventListener("click", () =>
     refreshStrengthUniverse(),
   );
-  $("strengthAddBtn").addEventListener("click", async () => {
+  $("strengthAddBtn")?.addEventListener("click", async () => {
     const symbol = normalizeEtfUniverseSymbol($("strengthSymbol").value),
       name = $("strengthName").value.trim();
     if (!/^\d{4,6}[A-Z]?$/.test(symbol)) {
@@ -5339,7 +5697,7 @@ function bind() {
       $("strengthStatus").textContent = `新增失敗：${String(error?.message || error)}`;
     }
   });
-  $("strengthTable").addEventListener("click", async (event) => {
+  $("strengthTable")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-strength-remove]");
     if (!button) return;
     const symbol = button.dataset.strengthRemove;
@@ -5359,8 +5717,9 @@ function bind() {
 async function init() {
   $("strategyVersion").textContent = CONFIG.strategyVersion;
   restoreState();
+  renderPortfolioV3(true);
   bind();
-  if (location.protocol === "file:") {
+  if (location.protocol === "file:" && $("ocrStatus")) {
     $("ocrStatus").textContent =
       "圖片辨識需要本機網頁伺服器：請改為雙擊「啟動網站.cmd」開啟。";
   }
@@ -5384,9 +5743,12 @@ async function init() {
   renderDashboard();
   renderHistory();
   runSelfTests();
+  void fetchCoreQuotes();
   if (CONFIG.googleSheets?.webAppUrl) await syncCentralData({ silent: true });
-  if (localStorage.getItem(CONFIG.storageKeys.visionToken))
+  if (localStorage.getItem(CONFIG.storageKeys.visionToken)) {
+    void syncPortfolioFromSheet();
     await refreshStrengthUniverse({ quiet: true });
+  }
 }
 document.addEventListener("DOMContentLoaded", init);
 
@@ -5445,6 +5807,14 @@ window.ARKStrategyLab = {
   calculateDailyRs20,
   analyzeRs20Trend,
   refreshStrengthUniverse,
+  loadPortfolioV3,
+  evaluateCurrentPortfolioV3,
+  syncPortfolioFromSheet,
+  syncPortfolioFromHoldings,
+  renderPortfolioV3,
+  renderDCAPlan,
+  recordTodayExecution,
+  fetchCoreQuotes,
   LocalDataProvider,
   GoogleSheetsDataProvider,
 };
