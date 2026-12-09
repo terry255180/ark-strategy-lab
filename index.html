@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.0" />
+    <link rel="stylesheet" href="styles.css?v=6.1" />
   </head>
   <body>
     <header class="topbar">
@@ -199,7 +199,7 @@
           ><small>82買 / 88解鎖 / 68賣</small>
         </article>
         <article class="metric card">
-          <span>預備現金池</span><strong id="heroCashPool">—</strong
+          <span>現金部位比例</span><strong id="heroCashPool">—</strong
           ><small id="heroCashPct">目標 15% · 回補線 27.4 萬</small>
         </article>
         <article class="metric card">
@@ -239,7 +239,7 @@
               <dd id="targetCapital">—</dd>
             </div>
             <div>
-              <dt>現金底線與可動用額度</dt>
+              <dt>現金底線與緩衝比例</dt>
               <dd id="executionSpeed">—</dd>
             </div>
             <div>
@@ -268,21 +268,26 @@
       <section class="card portfolio-v3-section" aria-labelledby="portfolioV3Title">
         <div class="section-head wrap">
           <div>
-            <h2 id="portfolioV3Title">資產總覽與目標架構 · 45 / 30 / 15 / 5 / 5</h2>
-            <p>直接輸入五大資產金額（自動儲存在本機），或由下方持股庫存明細自動歸類。</p>
+            <h2 id="portfolioV3Title">資產配置圓餅圖 · 目標 45 / 30 / 15 / 5 / 5</h2>
+            <p>每日更新庫存時自動同步五大部位百分比，僅顯示佔比與偏離度，不顯示真實金額。</p>
           </div>
-          <div class="portfolio-v3-actions">
-            <button id="syncPortfolioHoldingsBtn" class="button secondary" type="button">
-              從庫存明細歸類
+          <span id="portfolioUpdatedBadge" class="badge neutral">載入中</span>
+        </div>
+        <div id="portfolioPieStage" class="portfolio-pie-stage"></div>
+        <details class="advanced-panel portfolio-manual-preview">
+          <summary>本機試算／微調各部位 %（選填）</summary>
+          <p>想測試不同現金比例或回補狀態時可在此調整，不會寫回伺服器。</p>
+          <div id="portfolioBucketsGrid" class="portfolio-buckets-grid"></div>
+          <div class="button-row">
+            <label class="save-etf-option">
+              <input id="portfolioCashReserveMet" type="checkbox" checked />
+              預備現金池已達 NT$ 274,000（取消勾選則模擬 DCA 回補模式）
+            </label>
+            <button id="resetPortfolioWeightsBtn" class="button ghost" type="button">
+              還原為最新同步比例
             </button>
           </div>
-        </div>
-        <p id="portfolioSyncStatus" class="section-note" role="status">
-          輸入下方五大類金額，系統會即時計算佔比偏離、現金底線（10% / 5%）與每月 DCA 策略。
-        </p>
-        <div id="portfolioAllocationBar" class="portfolio-bar" aria-label="五大資產配置比例條"></div>
-        <div id="portfolioSummaryStrip" class="portfolio-summary-strip"></div>
-        <div id="portfolioBucketsGrid" class="portfolio-buckets-grid"></div>
+        </details>
       </section>
 
       <section class="card dca-section" aria-labelledby="dcaTitle">
@@ -539,9 +544,9 @@
     </footer>
     <script src="vendor/tesseract/tesseract.min.js"></script>
     <script src="config.js?v=5.0"></script>
-    <script src="strategy-engine.js?v=2.0"></script>
+    <script src="strategy-engine.js?v=2.1"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
-    <script src="app.js?v=10.2"></script>
+    <script src="app.js?v=10.3"></script>
     <script src="rebalance.js?v=2.9"></script>
     <script src="rebalance-ocr.js?v=1.9"></script>
   </body>

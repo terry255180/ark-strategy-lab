@@ -534,6 +534,7 @@ function calculateDecision(input) {
         A: hasTodayArk ? input.todayArk : null,
         W: input.actualAllocation,
         cash: input.cash,
+        cashPct: input.cashPct,
         totalAssets: input.totalAssets,
         price00685L: input.price00685L,
         stepAmount: input.stepAmount || rule.stepAmount || 40000,
@@ -2320,12 +2321,13 @@ function recordsWithCurrentMarket(records, input) {
 }
 function getInput() {
   const portfolio = evaluateCurrentPortfolioV3(),
+    weightsState = loadPortfolioV3(),
     stepRaw = $("stepAmount") ? num("stepAmount") : 40000,
     actualInput = $("actualAllocation")?.value !== "" ? num("actualAllocation") : null,
     actualAllocation =
       actualInput !== null
         ? actualInput
-        : portfolio.totalAssets > 0
+        : portfolio.totalPct > 0
           ? portfolio.equityPct
           : 0,
     input = {
@@ -2334,8 +2336,10 @@ function getInput() {
       actualAllocation,
       arkSuggestedCapital: $("arkSuggestedCapital") ? num("arkSuggestedCapital") : 0,
       stepAmount: stepRaw > 0 ? stepRaw : 40000,
-      cash: portfolio.totalAssets > 0 || portfolio.cashAmount > 0 ? portfolio.cashAmount : null,
-      totalAssets: portfolio.totalAssets > 0 ? portfolio.totalAssets : null,
+      cash: null,
+      totalAssets: null,
+      cashPct: portfolio.totalPct > 0 ? portfolio.cashPct : null,
+      cashReserveMet: weightsState.cashReserveMet !== false,
       price00685L: v3Quotes["00685L"] ?? null,
       price009816: v3Quotes["009816"] ?? null,
       cnn: num("cnn"),
@@ -4113,43 +4117,60 @@ function calculateActualGapFill(input, d, plan, positionExecution) {
 }
 const v3Quotes = { "00685L": null, "009816": null, updatedAt: null };
 let portfolioV3State = null;
+let remotePortfolioWeights = null;
 
 function defaultPortfolioV3State() {
   return {
-    marketCapEtf: 0,
-    leveraged2x: 0,
-    cash: 0,
-    usEquity: 0,
-    singleStock: 0,
-    syncedDate: "",
-    source: "",
+    marketCapEtf: 45,
+    leveraged2x: 30,
+    cash: 15,
+    usEquity: 5,
+    singleStock: 5,
+    cashReserveMet: true,
+    updatedAt: "",
+    source: "目標基準",
   };
 }
 
 function loadPortfolioV3() {
   if (portfolioV3State) return portfolioV3State;
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem(CONFIG.storageKeys.portfolioV3) || "null",
-    );
-    portfolioV3State = { ...defaultPortfolioV3State(), ...(saved || {}) };
-  } catch {
-    portfolioV3State = defaultPortfolioV3State();
-  }
+  portfolioV3State = defaultPortfolioV3State();
   return portfolioV3State;
-}
-
-function savePortfolioV3() {
-  localStorage.setItem(
-    CONFIG.storageKeys.portfolioV3,
-    JSON.stringify(loadPortfolioV3()),
-  );
 }
 
 function evaluateCurrentPortfolioV3() {
   const state = loadPortfolioV3(),
     buckets = CONFIG.portfolioStrategy?.buckets || window.ARKStrategyEngine.DEFAULT_BUCKETS;
-  return window.ARKStrategyEngine.evaluatePortfolioBuckets(state, buckets);
+  return window.ARKStrategyEngine.evaluatePortfolioWeights(state, buckets);
+}
+
+async function fetchPortfolioWeights() {
+  try {
+    const response = await fetch(`data/portfolio-weights.json?t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!data || !data.weights) return;
+    remotePortfolioWeights = {
+      marketCapEtf: Number(data.weights.marketCapEtf ?? 45),
+      leveraged2x: Number(data.weights.leveraged2x ?? 30),
+      cash: Number(data.weights.cash ?? 15),
+      usEquity: Number(data.weights.usEquity ?? 5),
+      singleStock: Number(data.weights.singleStock ?? 5),
+      cashReserveMet: data.cashReserveMet !== false,
+      updatedAt: String(data.updatedAt || ""),
+      source: "每日更新庫存同步",
+    };
+    portfolioV3State = { ...remotePortfolioWeights };
+    if ($("portfolioCashReserveMet")) {
+      $("portfolioCashReserveMet").checked = portfolioV3State.cashReserveMet;
+    }
+    renderPortfolioV3(true);
+    renderDashboard();
+  } catch (error) {
+    console.warn("Portfolio weights unavailable", error);
+  }
 }
 
 async function fetchCoreQuotes() {
@@ -4172,141 +4193,71 @@ async function fetchCoreQuotes() {
   }
 }
 
-async function syncPortfolioFromSheet() {
-  const statusEl = $("portfolioSyncStatus");
-  if (statusEl) statusEl.textContent = "正在從 Google 試算表「紀錄」同步最新資產資料…";
-  try {
-    const result = await postGoogleSheetAction("getPortfolioSnapshot");
-    const snap = result?.snapshot;
-    if (!snap) throw new Error("試算表尚無資產資料列。");
-    const state = loadPortfolioV3();
-    if (snap.cash !== null) state.cash = Math.max(0, Math.round(snap.cash));
-    if (snap.usEquity !== null) state.usEquity = Math.max(0, Math.round(snap.usEquity));
-    if (snap.hasSplitColumns) {
-      if (snap.marketCapEtf !== null) state.marketCapEtf = Math.max(0, Math.round(snap.marketCapEtf));
-      if (snap.leveraged2x !== null) state.leveraged2x = Math.max(0, Math.round(snap.leveraged2x));
-      if (snap.singleStock !== null) state.singleStock = Math.max(0, Math.round(snap.singleStock));
-    } else if (snap.twStockTotal !== null) {
-      const currentTw = state.marketCapEtf + state.leveraged2x + state.singleStock;
-      if (currentTw > 0) {
-        const scale = snap.twStockTotal / currentTw;
-        state.marketCapEtf = Math.round(state.marketCapEtf * scale);
-        state.leveraged2x = Math.round(state.leveraged2x * scale);
-        state.singleStock = Math.max(0, Math.round(snap.twStockTotal) - state.marketCapEtf - state.leveraged2x);
-      } else {
-        // Default Taiwan stock split proportional to 45 : 30 : 5 (total 80)
-        state.marketCapEtf = Math.round((snap.twStockTotal * 45) / 80);
-        state.leveraged2x = Math.round((snap.twStockTotal * 30) / 80);
-        state.singleStock = Math.max(0, Math.round(snap.twStockTotal) - state.marketCapEtf - state.leveraged2x);
-      }
-    }
-    state.syncedDate = snap.date || "";
-    state.source = snap.hasSplitColumns ? "Google Sheet（分桶欄位）" : "Google Sheet（台股總額按比例拆算）";
-    savePortfolioV3();
-    if (snap.actualAllocation !== null && $("actualAllocation") && $("actualAllocation").value === "") {
-      $("actualAllocation").value = Number(snap.actualAllocation).toFixed(2);
-    }
-    renderPortfolioV3(true);
-    renderDashboard();
-    if (statusEl) {
-      statusEl.textContent = snap.hasSplitColumns
-        ? `已同步 ${snap.date} 試算表資產資料（總資產 NT$${Math.round(snap.totalAssets || 0).toLocaleString("zh-TW")}）。`
-        : `已同步 ${snap.date} 試算表資料（預備現金 NT$${state.cash.toLocaleString("zh-TW")}、美股 NT$${state.usEquity.toLocaleString("zh-TW")}、台股合計 NT$${Math.round(snap.twStockTotal || 0).toLocaleString("zh-TW")}）。可在下方微調台股三桶，或在試算表新增「市值型ETF」「市值正二」「個股」欄自動對應。`;
-    }
-  } catch (error) {
-    if (statusEl) statusEl.textContent = `同步失敗：${String(error?.message || error)}（請確認已輸入同步密碼並部署新版 Code.gs）`;
-  }
-}
-
-function syncPortfolioFromHoldings() {
-  const statusEl = $("portfolioSyncStatus");
-  try {
-    const raw = JSON.parse(localStorage.getItem(CONFIG.rebalance.storageKeys.state) || "null");
-    const holdings = Array.isArray(raw?.holdings) ? raw.holdings : [];
-    if (!holdings.length) {
-      if (statusEl) statusEl.textContent = "下方調節計算機尚無持股明細；請先新增或截圖辨識持股。";
-      return;
-    }
-    const sums = { marketCapEtf: 0, leveraged2x: 0, usEquity: 0, singleStock: 0 };
-    holdings.forEach((h) => {
-      const value = Math.max(0, Number(h.marketValue) || Number(h.shares || 0) * Number(h.currentPrice || 0));
-      if (!(value > 0)) return;
-      const bucket = window.ARKStrategyEngine.classifySymbolToBucket(h.symbol, h);
-      if (sums[bucket] !== undefined) sums[bucket] += value;
-    });
-    const state = loadPortfolioV3();
-    state.marketCapEtf = Math.round(sums.marketCapEtf);
-    state.leveraged2x = Math.round(sums.leveraged2x);
-    state.usEquity = Math.round(sums.usEquity);
-    state.singleStock = Math.round(sums.singleStock);
-    state.source = "持股庫存明細自動歸類";
-    savePortfolioV3();
-    renderPortfolioV3(true);
-    renderDashboard();
-    if (statusEl) {
-      statusEl.textContent = `已依下方 ${holdings.length} 筆庫存自動歸類五大桶（預備現金維持 NT$${state.cash.toLocaleString("zh-TW")}）。`;
-    }
-  } catch (error) {
-    if (statusEl) statusEl.textContent = `歸類失敗：${String(error?.message || error)}`;
-  }
-}
-
 function renderPortfolioV3(rebuildInputs = false) {
-  const grid = $("portfolioBucketsGrid"),
-    bar = $("portfolioAllocationBar"),
-    strip = $("portfolioSummaryStrip");
-  if (!grid || !bar || !strip) return;
-  const evaluation = evaluateCurrentPortfolioV3(),
-    money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`;
+  const stage = $("portfolioPieStage"),
+    grid = $("portfolioBucketsGrid"),
+    badge = $("portfolioUpdatedBadge");
+  if (!stage) return;
+  const state = loadPortfolioV3(),
+    evaluation = evaluateCurrentPortfolioV3();
 
-  bar.innerHTML =
-    evaluation.totalAssets > 0
-      ? evaluation.buckets
-          .map(
-            (b) =>
-              `<div class="portfolio-bar-seg" style="width:${b.actualPct}%;background:${b.color}" title="${escapeHtml(b.label)} ${b.actualPct.toFixed(1)}%"></div>`,
-          )
-          .join("")
-      : `<div class="portfolio-bar-seg" style="width:100%;background:#1e2731"></div>`;
+  if (badge) {
+    badge.textContent = state.updatedAt
+      ? `${state.source === "本機試算" ? "本機試算" : `更新日 ${state.updatedAt}`}`
+      : state.source || "目標基準";
+    badge.className = `badge ${state.source === "本機試算" ? "warning" : "buy"}`;
+  }
 
-  strip.innerHTML = [
-    ["總資產", money(evaluation.totalAssets)],
-    ["股票部位", `${money(evaluation.equityAmount)} · ${evaluation.equityPct.toFixed(1)}%`],
-    ["預備現金池", `${money(evaluation.cashAmount)} · ${evaluation.cashPct.toFixed(1)}%`],
-    [
-      "距 27.4 萬回補線",
-      evaluation.cashAmount >= (CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000)
-        ? `已達標（+${money(evaluation.cashAmount - (CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000))}）`
-        : `尚缺 ${money((CONFIG.portfolioStrategy?.dca?.cashReserveThreshold ?? 274000) - evaluation.cashAmount)}`,
-    ],
-  ]
-    .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
+  let cursor = 0;
+  const stops = evaluation.buckets
+    .filter((b) => b.actualPct > 0)
+    .map((b) => {
+      const start = cursor;
+      cursor += b.actualPct;
+      return `${b.color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+    })
+    .join(", ");
+
+  const legendRows = evaluation.buckets
+    .map((b) => {
+      const diffCls =
+        b.status === "OVERWEIGHT" ? "over" : b.status === "UNDERWEIGHT" ? "under" : "ok";
+      const diffText = `${b.diffPct >= 0 ? "+" : ""}${b.diffPct.toFixed(1)}%`;
+      return `<li class="portfolio-pie-row">
+        <i style="background:${b.color}"></i>
+        <div class="portfolio-pie-name">
+          <strong>${escapeHtml(b.label)}</strong>
+          <small>${escapeHtml(b.description || "")}</small>
+        </div>
+        <div class="portfolio-pie-col"><span>目標</span>${b.targetPct}%</div>
+        <div class="portfolio-pie-col"><span>目前</span>${b.actualPct.toFixed(1)}%</div>
+        <div class="portfolio-pie-col bucket-diff ${diffCls}"><span>偏離</span>${diffText}</div>
+      </li>`;
+    })
     .join("");
 
-  if (rebuildInputs || !grid.children.length) {
+  stage.innerHTML = `
+    <div class="portfolio-pie-wrap">
+      <div class="portfolio-pie-donut" style="background:conic-gradient(${stops || "#1e2731 0% 100%"})" role="img" aria-label="五大資產配置圓餅圖">
+        <div class="portfolio-pie-center">
+          <span>股票 / 現金</span>
+          <strong>${evaluation.equityPct.toFixed(0)} / ${evaluation.cashPct.toFixed(0)}</strong>
+          <small>${state.cashReserveMet !== false ? "現金池 ≥ 27.4 萬" : "現金池待回補"}</small>
+        </div>
+      </div>
+    </div>
+    <ul class="portfolio-pie-legend">${legendRows}</ul>
+  `;
+
+  if (grid && (rebuildInputs || !grid.children.length)) {
     grid.innerHTML = evaluation.buckets
       .map(
-        (b) => `<div class="portfolio-bucket" style="--bucket-color:${b.color}" data-bucket-card="${b.key}">
+        (b) => `<div class="portfolio-bucket" style="--bucket-color:${b.color}">
           <div class="portfolio-bucket-head"><strong>${escapeHtml(b.label)}</strong><span>目標 ${b.targetPct}%</span></div>
-          <div class="portfolio-bucket-desc">${escapeHtml(b.description || "")}</div>
-          <label>目前金額（元）<input type="number" min="0" step="1000" data-bucket-input="${b.key}" value="${b.amount || ""}" placeholder="0"></label>
-          <div class="portfolio-bucket-stats">
-            <span data-bucket-actual="${b.key}">實際 ${b.actualPct.toFixed(1)}%</span>
-            <small class="bucket-diff ${b.status === "OVERWEIGHT" ? "over" : b.status === "UNDERWEIGHT" ? "under" : "ok"}" data-bucket-diff="${b.key}">${b.diffPct >= 0 ? "+" : ""}${b.diffPct.toFixed(1)}%（${b.diffAmount >= 0 ? "+" : ""}${Math.round(b.diffAmount).toLocaleString("zh-TW")}）</small>
-          </div>
+          <label>試算比例 %<input type="number" min="0" max="100" step="0.1" data-bucket-input="${b.key}" value="${state[b.key] ?? b.actualPct}"></label>
         </div>`,
       )
       .join("");
-  } else {
-    evaluation.buckets.forEach((b) => {
-      const actualEl = grid.querySelector(`[data-bucket-actual="${b.key}"]`),
-        diffEl = grid.querySelector(`[data-bucket-diff="${b.key}"]`);
-      if (actualEl) actualEl.textContent = `實際 ${b.actualPct.toFixed(1)}%`;
-      if (diffEl) {
-        diffEl.className = `bucket-diff ${b.status === "OVERWEIGHT" ? "over" : b.status === "UNDERWEIGHT" ? "under" : "ok"}`;
-        diffEl.textContent = `${b.diffPct >= 0 ? "+" : ""}${b.diffPct.toFixed(1)}%（${b.diffAmount >= 0 ? "+" : ""}${Math.round(b.diffAmount).toLocaleString("zh-TW")}）`;
-      }
-    });
   }
 }
 
@@ -4322,7 +4273,7 @@ function renderDCAPlan(input) {
       satelliteSymbol: dcaCfg.satelliteSymbol || "00685L",
       satelliteAmount: dcaCfg.satelliteAmount ?? 10000,
       cashReserveThreshold: dcaCfg.cashReserveThreshold ?? 274000,
-      cash: input.cash,
+      cashReserveMet: input.cashReserveMet,
       price009816: input.price009816,
       price00685L: input.price00685L,
     }),
@@ -4330,8 +4281,8 @@ function renderDCAPlan(input) {
 
   badge.textContent =
     dca.mode === "REPLENISH"
-      ? `回補模式 · 尚缺 ${money(dca.shortfall)}`
-      : "常態雙引擎 · 現金池達標";
+      ? "回補模式 · 現金池低於 27.4 萬"
+      : "常態雙引擎 · 現金池已達標";
   badge.className = `badge ${dca.mode === "REPLENISH" ? "warning" : "buy"}`;
 
   const coreShareText =
@@ -4341,16 +4292,14 @@ function renderDCAPlan(input) {
 
   const satActionTitle =
     dca.mode === "REPLENISH"
-      ? dca.satellite.toSatelliteAmount > 0
-        ? `回補現金 ${money(dca.satellite.toCashAmount)} ＋ 買 00685L ${money(dca.satellite.toSatelliteAmount)}`
-        : `存入預備現金池 ${money(dca.satellite.toCashAmount)}`
+      ? `存入預備現金池 ${money(dca.satellite.toCashAmount)}`
       : `買進 00685L ${money(dca.satellite.toSatelliteAmount)}`;
 
   const satShareText =
     dca.satellite.toSatelliteAmount > 0 && input.price00685L > 0
       ? `00685L 現價 NT$${input.price00685L.toFixed(2)} · 約可買 ${(dca.satellite.estimatedShares || 0).toLocaleString("zh-TW")} 股`
       : dca.mode === "REPLENISH"
-        ? `目前預備現金 ${money(dca.cash || 0)}／目標 ${money(dca.cashReserveThreshold)} · 預計約 ${dca.monthsToFill} 個月補滿`
+        ? "補滿 NT$ 274,000 後自動恢復買進 00685L"
         : "等待 00685L 行情以換算約略股數";
 
   grid.innerHTML = `
@@ -4406,6 +4355,7 @@ function renderDashboard() {
     d = calculateDecision(input),
     s = d.strategy || {},
     portfolio = evaluateCurrentPortfolioV3(),
+    weightsState = loadPortfolioV3(),
     money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`,
     modeLabels = {
       EXTREME_BUY: "極端恐慌 · 解鎖現金買 00685L",
@@ -4420,16 +4370,13 @@ function renderDashboard() {
   if ($("actualValue")) $("actualValue").textContent = pct(input.actualAllocation, 2);
   if ($("gapValue")) $("gapValue").textContent = pp(d.gap);
   if ($("heroCashPool")) {
-    $("heroCashPool").textContent =
-      portfolio.totalAssets > 0 || portfolio.cashAmount > 0
-        ? money(portfolio.cashAmount)
-        : "待輸入";
+    $("heroCashPool").textContent = `${portfolio.cashPct.toFixed(1)}%`;
   }
   if ($("heroCashPct")) {
     $("heroCashPct").textContent =
-      portfolio.totalAssets > 0
-        ? `佔總資產 ${portfolio.cashPct.toFixed(1)}% · 目標 15%`
-        : "目標 15% · 回補線 27.4 萬";
+      weightsState.cashReserveMet !== false
+        ? "目標 15% · 現金池已達 27.4 萬"
+        : "目標 15% · 現金池低於 27.4 萬（回補中）";
   }
   if ($("heroCashFloor")) $("heroCashFloor").textContent = `${s.cashFloorPct ?? 10}%`;
   if ($("heroCashUnlock")) {
@@ -4492,11 +4439,13 @@ function renderDashboard() {
   $("targetCapital").textContent =
     s.suggestedAmount > 0 ? `${money(s.suggestedAmount)}${sharesText}` : "NT$ 0";
 
+  const cashBufferPct =
+    s.cashPct !== null ? Math.max(0, s.cashPct - (s.cashFloorPct ?? 10)) : null;
   $("executionSpeed").textContent =
     d.action === "BUY"
-      ? s.deployableCash !== null
-        ? `底線 ${s.cashFloorPct}% · 尚可動用 ${money(s.deployableCash)}`
-        : `保留底線 ${s.cashFloorPct}%（請同步總資產與現金）`
+      ? cashBufferPct !== null
+        ? `底線 ${s.cashFloorPct}% · 目前現金 ${s.cashPct.toFixed(1)}%（緩衝 ${cashBufferPct.toFixed(1)}%）`
+        : `保留底線 ${s.cashFloorPct}%`
       : d.action === "SELL"
         ? "回收資金全數存入預備現金池"
         : "無需動用預備現金";
@@ -5608,15 +5557,25 @@ function bind() {
     if (!key) return;
     const state = loadPortfolioV3();
     state[key] = Math.max(0, Number(event.target.value || 0));
-    state.source = "手動編輯";
-    savePortfolioV3();
+    state.source = "本機試算";
     renderDashboard();
   });
-  $("syncPortfolioSheetBtn")?.addEventListener("click", syncPortfolioFromSheet);
-  $("syncPortfolioHoldingsBtn")?.addEventListener(
-    "click",
-    syncPortfolioFromHoldings,
-  );
+  $("portfolioCashReserveMet")?.addEventListener("change", (event) => {
+    const state = loadPortfolioV3();
+    state.cashReserveMet = Boolean(event.target.checked);
+    state.source = "本機試算";
+    renderDashboard();
+  });
+  $("resetPortfolioWeightsBtn")?.addEventListener("click", () => {
+    portfolioV3State = remotePortfolioWeights
+      ? { ...remotePortfolioWeights }
+      : defaultPortfolioV3State();
+    if ($("portfolioCashReserveMet")) {
+      $("portfolioCashReserveMet").checked = portfolioV3State.cashReserveMet !== false;
+    }
+    renderPortfolioV3(true);
+    renderDashboard();
+  });
   $("recordExecutionBtn")?.addEventListener("click", recordTodayExecution);
   $("etfCards")?.addEventListener("change", (event) => {
     const el = event.target,
@@ -5743,6 +5702,7 @@ async function init() {
   renderDashboard();
   renderHistory();
   runSelfTests();
+  void fetchPortfolioWeights();
   void fetchCoreQuotes();
   if (CONFIG.googleSheets?.webAppUrl) await syncCentralData({ silent: true });
   if (localStorage.getItem(CONFIG.storageKeys.visionToken)) {
@@ -5808,8 +5768,7 @@ window.ARKStrategyLab = {
   refreshStrengthUniverse,
   loadPortfolioV3,
   evaluateCurrentPortfolioV3,
-  syncPortfolioFromSheet,
-  syncPortfolioFromHoldings,
+  fetchPortfolioWeights,
   renderPortfolioV3,
   renderDCAPlan,
   recordTodayExecution,

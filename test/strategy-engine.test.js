@@ -173,3 +173,29 @@ test("成交前持股會先隨市場漂移，隔日買單不超過訊號日目�
   assert.ok(Math.abs(execution.allocation - drifted) < 0.0001);
   assert.equal(execution.delta, 0);
 });
+
+test("純比例模式（不提供真實金額）：cashPct 與 cashReserveMet 可獨立判定買賣與 DCA", () => {
+  const { evaluatePortfolioWeights } = require("../strategy-engine");
+  const weights = evaluatePortfolioWeights({
+    marketCapEtf: 48,
+    leveraged2x: 28,
+    cash: 9,
+    usEquity: 8,
+    singleStock: 7,
+  });
+  assert.equal(weights.cashPct, 9);
+  assert.equal(weights.equityPct, 91);
+  // At A=84 (<88), cashPct=9 <= 10% floor -> HOLD
+  const blocked = evaluateStrategy({ A: 84, cashPct: 9 });
+  assert.equal(blocked.action, "HOLD");
+  // At A=88 (>=88), cashPct=9 > 5% floor -> EXTREME_BUY
+  const unlocked = evaluateStrategy({ A: 88, cashPct: 9 });
+  assert.equal(unlocked.action, "BUY");
+  assert.equal(unlocked.mode, MODES.EXTREME_BUY);
+  // DCA with cashReserveMet=false -> REPLENISH without exposing real dollar amounts
+  const dca = evaluateDCA({ cashReserveMet: false });
+  assert.equal(dca.mode, "REPLENISH");
+  assert.equal(dca.satellite.toCashAmount, 10000);
+  assert.equal(dca.satellite.toSatelliteAmount, 0);
+});
+
