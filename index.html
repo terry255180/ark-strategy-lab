@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.1" />
+    <link rel="stylesheet" href="styles.css?v=6.2" />
   </head>
   <body>
     <header class="topbar">
@@ -58,9 +58,9 @@
             </div>
           </div>
           <p class="section-note">
-            輸入今日方舟風控水位與當下大盤即可判定 00685L 分批買賣訊號（≥82% 買進、≥88% 解鎖現金至 5%～10%、68%～82% 觀望、≤68% 減碼）；實際持股配置可由下方資產總覽自動換算。
+            輸入今日方舟風控水位即可判定 00685L 分批買賣訊號（≥82% 買進、≥88% 解鎖現金至 5%～10%、68%～82% 觀望、≤68% 減碼）。
           </p>
-          <div class="form-grid">
+          <div class="form-grid single-input">
             <label class="manual-input"
               >今日方舟風控水位 %<input
                 id="todayArk"
@@ -71,6 +71,8 @@
                 step="0.1"
                 placeholder="請輸入（82買 / 68賣）"
             /></label>
+          </div>
+          <div hidden aria-hidden="true">
             <label class="manual-input"
               >當下台灣加權指數<input
                 id="currentTaiwanIndex"
@@ -140,55 +142,52 @@
                 step="0.1"
                 readonly
             /></label>
-          </div>
-          <input id="arkSuggestedCapital" type="hidden" value="" />
-          <details class="advanced-panel">
-            <summary>市場大環境（自動同步）</summary>
-            <p>
-              以下數值由 Google 試算表「紀錄」最新一筆資料自動更新，不需要手動輸入。
-            </p>
-            <div class="form-grid">
-              <label
-                >CNN 恐懼與貪婪指數<input
-                  id="cnn"
-                  class="synced-field"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  readonly
-              /></label>
-              <label
-                >RSI<input
-                  id="rsi"
-                  class="synced-field"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  readonly
-              /></label>
-              <label
-                >融資維持率 %<input
-                  id="margin"
-                  class="synced-field"
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  readonly
-              /></label>
-              <div class="market-prediction">
-                <span>市場位置預測</span
-                ><strong id="marketPositionLabel">區間震盪</strong
-                ><small id="marketPositionReason">同步資料後自動判斷。</small
-                ><input id="marketPosition" type="hidden" value="MID" />
+            <input id="arkSuggestedCapital" type="hidden" value="" />
+            <details class="advanced-panel">
+              <summary>市場大環境（自動同步）</summary>
+              <div class="form-grid">
+                <label
+                  >CNN 恐懼與貪婪指數<input
+                    id="cnn"
+                    class="synced-field"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    readonly
+                /></label>
+                <label
+                  >RSI<input
+                    id="rsi"
+                    class="synced-field"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    readonly
+                /></label>
+                <label
+                  >融資維持率 %<input
+                    id="margin"
+                    class="synced-field"
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    readonly
+                /></label>
+                <div class="market-prediction">
+                  <span>市場位置預測</span
+                  ><strong id="marketPositionLabel">區間震盪</strong
+                  ><small id="marketPositionReason">同步資料後自動判斷。</small
+                  ><input id="marketPosition" type="hidden" value="MID" />
+                </div>
               </div>
+            </details>
+            <div class="button-row">
+              <button id="saveBtn" class="button primary" type="button">
+                儲存今日紀錄</button
+              ><span id="saveMessage" role="status"></span>
             </div>
-          </details>
-          <div class="button-row">
-            <button id="saveBtn" class="button primary" type="button">
-              儲存今日紀錄</button
-            ><span id="saveMessage" role="status"></span>
           </div>
         </article>
       </section>
@@ -331,7 +330,7 @@
         </article>
       </section>
 
-      <section class="card similar-trend-section" aria-labelledby="similarTrendTitle">
+      <section class="card similar-trend-section" aria-labelledby="similarTrendTitle" hidden>
         <div class="section-head wrap">
           <div>
             <h2 id="similarTrendTitle">今年相似趨勢分析</h2>
