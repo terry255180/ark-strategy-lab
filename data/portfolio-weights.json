@@ -136,18 +136,6 @@
       "name": "藥華藥",
       "bucket": "singleStock",
       "pct": 0.05
-    },
-    {
-      "symbol": "6757",
-      "name": "台灣虎航",
-      "bucket": "singleStock",
-      "pct": 0.002
-    },
-    {
-      "symbol": "1432",
-      "name": "大魯閣",
-      "bucket": "singleStock",
-      "pct": 0.0006
     }
   ],
   "satelliteHoldings": [
@@ -182,19 +170,9 @@
       "pct": 0.85
     },
     {
-      "symbol": "6757",
-      "name": "台灣虎航",
-      "pct": 0.03
-    },
-    {
-      "symbol": "1432",
-      "name": "大魯閣",
-      "pct": 0.01
-    },
-    {
       "symbol": "CASH_SAT",
       "name": "衛星池待命現金",
-      "pct": 92.06,
+      "pct": 92.1,
       "isCash": true
     }
   ]
