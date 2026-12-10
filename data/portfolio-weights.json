@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-10",
   "note": "僅記錄資產部位與每檔持股配置百分比，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 43.8,
-    "leveraged2x": 14.9,
-    "cash": 19.9,
+    "marketCapEtf": 43.3,
+    "leveraged2x": 15.9,
+    "cash": 19.5,
     "usEquity": 9.8,
     "singleStock": 0.5,
     "legacyEtf": 11.1
@@ -15,73 +15,73 @@
       "symbol": "009816",
       "name": "凱基台灣TOP50",
       "bucket": "marketCapEtf",
-      "pct": 18.23
+      "pct": 18.01
     },
     {
       "symbol": "00631L",
       "name": "元大台灣50正2",
       "bucket": "leveraged2x",
-      "pct": 12.04
+      "pct": 12.96
     },
     {
       "symbol": "0050",
       "name": "元大台灣50",
       "bucket": "marketCapEtf",
-      "pct": 8.86
+      "pct": 8.74
     },
     {
       "symbol": "006208",
       "name": "富邦台50",
       "bucket": "marketCapEtf",
-      "pct": 7.85
+      "pct": 7.79
     },
     {
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 6.84
+      "pct": 6.7
     },
     {
       "symbol": "2383",
       "name": "台光電",
       "bucket": "marketCapEtf",
-      "pct": 6.11
+      "pct": 6.07
     },
     {
       "symbol": "00876",
       "name": "元大全球5G（待清）",
       "bucket": "legacyEtf",
-      "pct": 4.44
+      "pct": 4.42
     },
     {
       "symbol": "00911",
       "name": "兆豐洲際半導體（待清）",
       "bucket": "legacyEtf",
-      "pct": 3.97
+      "pct": 4.03
     },
     {
       "symbol": "00830",
       "name": "國泰費城半導體",
       "bucket": "usEquity",
-      "pct": 3.01
+      "pct": 3.05
     },
     {
       "symbol": "00685L",
       "name": "群益臺灣加權正2",
       "bucket": "leveraged2x",
-      "pct": 2.91
+      "pct": 2.92
     },
     {
       "symbol": "0053",
       "name": "元大科技市值",
       "bucket": "marketCapEtf",
-      "pct": 1.62
+      "pct": 1.6
     },
     {
       "symbol": "00988A",
       "name": "主動統一全球創新（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.42
+      "pct": 1.39
     },
     {
       "symbol": "00910",
@@ -93,13 +93,13 @@
       "symbol": "0052",
       "name": "富邦科技",
       "bucket": "marketCapEtf",
-      "pct": 1.09
+      "pct": 1.08
     },
     {
       "symbol": "2454",
       "name": "聯發科",
       "bucket": "singleStock",
-      "pct": 0.14
+      "pct": 0.15
     },
     {
       "symbol": "00913",
@@ -123,7 +123,7 @@
       "symbol": "3006",
       "name": "晶豪科",
       "bucket": "singleStock",
-      "pct": 0.06
+      "pct": 0.05
     },
     {
       "symbol": "3037",
@@ -136,18 +136,24 @@
       "name": "藥華藥",
       "bucket": "singleStock",
       "pct": 0.05
+    },
+    {
+      "symbol": "3044",
+      "name": "健鼎",
+      "bucket": "singleStock",
+      "pct": 0.02
     }
   ],
   "satelliteHoldings": [
     {
       "symbol": "2454",
       "name": "聯發科",
-      "pct": 2.4
+      "pct": 2.53
     },
     {
       "symbol": "7828",
       "name": "創新服務",
-      "pct": 1.71
+      "pct": 1.78
     },
     {
       "symbol": "3081",
@@ -167,12 +173,17 @@
     {
       "symbol": "6446",
       "name": "藥華藥",
-      "pct": 0.85
+      "pct": 0.88
+    },
+    {
+      "symbol": "3044",
+      "name": "健鼎",
+      "pct": 0.35
     },
     {
       "symbol": "CASH_SAT",
       "name": "衛星池待命現金",
-      "pct": 92.1,
+      "pct": 91.52,
       "isCash": true
     }
   ]
