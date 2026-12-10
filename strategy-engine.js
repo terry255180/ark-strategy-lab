@@ -144,17 +144,32 @@
   }
 
   function evaluatePortfolioWeights(weights = {}, bucketDefs = DEFAULT_BUCKETS) {
+    const legacyVal = Math.max(0, finite(weights.legacyEtf) ?? 0);
     const raw = {
       marketCapEtf: Math.max(0, finite(weights.marketCapEtf) ?? 0),
       leveraged2x: Math.max(0, finite(weights.leveraged2x) ?? 0),
       cash: Math.max(0, finite(weights.cash) ?? 0),
       usEquity: Math.max(0, finite(weights.usEquity) ?? 0),
       singleStock: Math.max(0, finite(weights.singleStock) ?? 0),
+      ...(legacyVal > 0 ? { legacyEtf: legacyVal } : {}),
     };
+    const effectiveDefs =
+      legacyVal > 0 && !bucketDefs.some((b) => b.key === "legacyEtf")
+        ? [
+            ...bucketDefs,
+            {
+              key: "legacyEtf",
+              label: "待清舊 ETF",
+              targetPct: 0,
+              color: "#8a96a3",
+              description: "過渡期舊 ETF（00876、00911、00988A、00910、00913，逢反彈轉倉）",
+            },
+          ]
+        : bucketDefs;
     const sum = Object.values(raw).reduce((acc, value) => acc + value, 0);
     const scale = sum > 0 ? 100 / sum : 0;
-    const buckets = bucketDefs.map((bucket) => {
-      const actualPct = sum > 0 ? round(raw[bucket.key] * scale, 1) : 0;
+    const buckets = effectiveDefs.map((bucket) => {
+      const actualPct = sum > 0 ? round((raw[bucket.key] ?? 0) * scale, 1) : 0;
       const diffPct = round(actualPct - bucket.targetPct, 1);
       const status = Math.abs(diffPct) <= 2 ? "ON_TARGET" : diffPct > 0 ? "OVERWEIGHT" : "UNDERWEIGHT";
       return {

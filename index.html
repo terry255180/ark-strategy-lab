@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.2" />
+    <link rel="stylesheet" href="styles.css?v=6.3" />
   </head>
   <body>
     <header class="topbar">
@@ -289,6 +289,21 @@
         </details>
       </section>
 
+      <details class="card portfolio-section collapsible-section" id="portfolioSection" open aria-labelledby="portfolioTitle">
+        <summary class="collapsible-section-head">
+          <span>
+            <strong id="portfolioTitle">加密實際金額與持股明細 <span class="micro">AES-256-GCM · 45 / 30 / 15 / 5 / 5</span></strong>
+            <small>輸入一次密碼解鎖即可查看各部位真實金額差距與 22 檔明細，並自動同步填入下方調節計算機。</small>
+          </span>
+          <span class="collapsible-section-meta">
+            <span id="portfolioSyncBadge" class="badge neutral">載入中…</span><i></i>
+          </span>
+        </summary>
+        <div class="collapsible-section-body" id="portfolioDashboardBody">
+          <p class="note">正在讀取雲端加密庫存快照…</p>
+        </div>
+      </details>
+
       <section class="card dca-section" aria-labelledby="dcaTitle">
         <div class="section-head wrap">
           <div>
@@ -542,11 +557,12 @@
       本系統僅供決策支援與歷史研究使用。策略參數為 V3.0（45/30/15/5/5 + 82/68 動態再平衡）規則，不代表報酬預測。
     </footer>
     <script src="vendor/tesseract/tesseract.min.js"></script>
-    <script src="config.js?v=5.0"></script>
-    <script src="strategy-engine.js?v=2.1"></script>
+    <script src="config.js?v=5.1"></script>
+    <script src="strategy-engine.js?v=2.2"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
-    <script src="app.js?v=10.3"></script>
-    <script src="rebalance.js?v=2.9"></script>
+    <script src="app.js?v=10.4"></script>
+    <script src="rebalance.js?v=3.0"></script>
+    <script src="portfolio-dashboard.js?v=1.0"></script>
     <script src="rebalance-ocr.js?v=1.9"></script>
   </body>
 </html>

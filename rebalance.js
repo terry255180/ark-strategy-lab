@@ -282,6 +282,42 @@ function importHoldingRows(rows){
   }
   state.holdings=[...merged.values(),...state.holdings.filter(h=>!h.symbol)].slice(0,C.optimizer.maxHoldings);saveState();renderHoldingEditor();lastPlan=null;$("rebalanceResults").innerHTML="";renderRebalanceCalculator();void refreshPerformance();return state.holdings.length;
 }
+function syncEncryptedPortfolio(payload){
+  if(!payload||typeof payload!=="object")return 0;
+  const priorBySymbol=new Map(state.holdings.filter(h=>h.symbol).map(h=>[String(h.symbol).toUpperCase(),h]));
+  const total=finite(payload.summary?.totalAssets??payload.totalAssets);
+  if(total>0)state.totalAssets=Math.round(total);
+  const next=[];
+  for(const row of (payload.holdings||[])){
+    const symbol=String(row.symbol||"").toUpperCase().trim();
+    if(!symbol||!(Number(row.shares)>0)||!(Number(row.currentPrice)>0))continue;
+    const prior=priorBySymbol.get(symbol)||defaultHolding();
+    next.push(normalizedHolding({
+      ...prior,
+      identifier:symbol,
+      symbol,
+      name:row.name||prior.name,
+      shares:Math.round(Number(row.shares)),
+      averageCost:Number(row.avgCost??row.averageCost??prior.averageCost??0),
+      costBasis:Number(row.costAmount??row.costBasis??prior.costBasis??0),
+      currentPrice:Number(row.currentPrice),
+      marketValue:Math.round(Number(row.marketValue||Number(row.shares)*Number(row.currentPrice))),
+      profitAmount:Number(row.profitAmount??0),
+      profitPercent:Number(row.profitPercent??0),
+      assetType:row.assetType||prior.assetType,
+      marketRegion:row.marketRegion||prior.marketRegion,
+      exposureGroup:row.exposureGroup||prior.exposureGroup,
+      leveraged:Boolean(row.leveraged),
+    }));
+  }
+  if(next.length){
+    state.holdings=next.slice(0,C.optimizer.maxHoldings);
+    saveState();renderHoldingEditor();lastPlan=null;
+    const resEl=$("rebalanceResults");if(resEl)resEl.innerHTML="";
+    renderRebalanceCalculator();
+  }
+  return state.holdings.length;
+}
 function saveState(){localStorage.setItem(C.storageKeys.state,JSON.stringify(state));}
 function loadPerformanceCache(){try{return JSON.parse(localStorage.getItem(C.storageKeys.performance)||"null");}catch{return null;}}
 function applyPerformance(items){const map=new Map((items||[]).map(item=>[String(item.symbol||"").toUpperCase(),item]));state.holdings=state.holdings.map(h=>{const symbol=String(h.symbol).toUpperCase(),quote=map.get(symbol),periodReturns=quote||h.periodReturns||null,name=localizedHoldingNames[symbol]||quote?.name;return {...h,...(name?{name}:{}),...calculateHoldingMetrics(h,quote?.latestPrice??h.currentPrice),periodReturns};});saveState();renderHoldingEditor();if(lastPlan)renderRebalanceCalculator();}
@@ -334,7 +370,7 @@ function init(){loadState();const cached=loadPerformanceCache();if(cached?.items
   $("rebalanceSave").addEventListener("click",()=>{if(!lastPlan){$("rebalanceNotice").textContent="請先計算調節方案。";return;}saveRebalanceSnapshot(lastPlan);$("rebalanceNotice").textContent="已將本次方案與策略版本儲存於此裝置。";});
   // Existing engine is left untouched; observe completed renders.
   const observer=new MutationObserver(()=>renderRebalanceCalculator());observer.observe($("targetExecution"),{childList:true});
-  window.RebalanceCalculator={calculateTargetReduction,calculatePortfolioTotal,calculateHoldingAllocation,calculateUSMarketRegime,calculateTaiwanMarketRegime,calculateMarketSellFactor,calculateArkPersistence,calculateSingleConcentration,calculateExposureGroupConcentration,calculateProfitBuffer,calculateHoldingMetrics,calculatePerformanceScores,rankHoldingsByReturn,calculateSellPriority,generateSellReasons,allocateReductionAcrossMarkets,optimizeSellShares,generateAlternativePlans,saveRebalanceSnapshot,renderRebalanceCalculator,renderMarketRegime,renderSellPlan,renderSellExplanation,renderPerformanceComparison,runRebalanceSelfTests,buildPlan,importHoldingRows,refreshPerformance,resolveHoldingIdentifier};
+  window.RebalanceCalculator={calculateTargetReduction,calculatePortfolioTotal,calculateHoldingAllocation,calculateUSMarketRegime,calculateTaiwanMarketRegime,calculateMarketSellFactor,calculateArkPersistence,calculateSingleConcentration,calculateExposureGroupConcentration,calculateProfitBuffer,calculateHoldingMetrics,calculatePerformanceScores,rankHoldingsByReturn,calculateSellPriority,generateSellReasons,allocateReductionAcrossMarkets,optimizeSellShares,generateAlternativePlans,saveRebalanceSnapshot,renderRebalanceCalculator,renderMarketRegime,renderSellPlan,renderSellExplanation,renderPerformanceComparison,runRebalanceSelfTests,buildPlan,importHoldingRows,syncEncryptedPortfolio,refreshPerformance,resolveHoldingIdentifier};
   const tests=runRebalanceSelfTests(),list=$("selfTestList");if(list){list.insertAdjacentHTML("beforeend",tests.tests.map(x=>`<li>${x.ok?"通過":"失敗"} · 調節：${safe(x.name)}</li>`).join(""));const counts=$("selfTestBadge").textContent.match(/(\d+)\s*\/\s*(\d+)/),old=Number(counts?.[1]||0),total=Number(counts?.[2]||0);$("selfTestBadge").textContent=`${old+tests.passed} / ${total+tests.total} 通過`;$("selfTestBadge").className=`badge ${old+tests.passed===total+tests.total?"buy":"sell"}`;}
 }
 document.addEventListener("DOMContentLoaded",init);

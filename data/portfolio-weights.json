@@ -1,12 +1,13 @@
 {
   "updatedAt": "2026-12-09",
-  "note": "僅記錄五大資產部位配置百分比與現金池狀態，不含真實金額",
+  "note": "僅記錄資產部位配置百分比與現金池狀態，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 45,
-    "leveraged2x": 30,
-    "cash": 15,
-    "usEquity": 5,
-    "singleStock": 5
+    "marketCapEtf": 43.8,
+    "leveraged2x": 14.9,
+    "cash": 19.9,
+    "usEquity": 9.8,
+    "singleStock": 0.5,
+    "legacyEtf": 11.1
   }
 }

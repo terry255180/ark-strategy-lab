@@ -266,6 +266,11 @@ window.CONFIG = Object.freeze({
     gid: "671589303",
     syncHourTaipei: 8,
   },
+  portfolioSync: Object.freeze({
+    encryptedUrl: "data/portfolio.enc.json",
+    passphraseKey: "arkStrategyLab.portfolioPassphrase.v1",
+    usInclude00830Key: "arkStrategyLab.portfolioUsInclude00830.v1",
+  }),
   storageKeys: {
     state: "arkStrategyLab.state.v1",
     history: "arkStrategyLab.history.v1",
