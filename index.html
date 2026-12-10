@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.3" />
+    <link rel="stylesheet" href="styles.css?v=6.4" />
   </head>
   <body>
     <header class="topbar">
@@ -268,11 +268,22 @@
         <div class="section-head wrap">
           <div>
             <h2 id="portfolioV3Title">資產配置圓餅圖 · 目標 45 / 30 / 15 / 5 / 5</h2>
-            <p>每日更新庫存時自動同步五大部位百分比，僅顯示佔比與偏離度，不顯示真實金額。</p>
+            <p>每日更新庫存時自動同步各部位百分比，僅顯示佔比與偏離度，不顯示真實金額。</p>
           </div>
-          <span id="portfolioUpdatedBadge" class="badge neutral">載入中</span>
+          <div class="portfolio-v3-head-actions">
+            <button
+              id="togglePortfolioDetailsBtn"
+              class="button secondary"
+              type="button"
+              aria-expanded="false"
+            >
+              詳細資料
+            </button>
+            <span id="portfolioUpdatedBadge" class="badge neutral">載入中</span>
+          </div>
         </div>
         <div id="portfolioPieStage" class="portfolio-pie-stage"></div>
+        <div id="portfolioDetailPies" class="portfolio-detail-pies" hidden></div>
         <details class="advanced-panel portfolio-manual-preview">
           <summary>本機試算／微調各部位 %（選填）</summary>
           <p>想測試不同現金比例或回補狀態時可在此調整，不會寫回伺服器。</p>
@@ -288,21 +299,6 @@
           </div>
         </details>
       </section>
-
-      <details class="card portfolio-section collapsible-section" id="portfolioSection" open aria-labelledby="portfolioTitle">
-        <summary class="collapsible-section-head">
-          <span>
-            <strong id="portfolioTitle">加密實際金額與持股明細 <span class="micro">AES-256-GCM · 45 / 30 / 15 / 5 / 5</span></strong>
-            <small>輸入一次密碼解鎖即可查看各部位真實金額差距與 22 檔明細，並自動同步填入下方調節計算機。</small>
-          </span>
-          <span class="collapsible-section-meta">
-            <span id="portfolioSyncBadge" class="badge neutral">載入中…</span><i></i>
-          </span>
-        </summary>
-        <div class="collapsible-section-body" id="portfolioDashboardBody">
-          <p class="note">正在讀取雲端加密庫存快照…</p>
-        </div>
-      </details>
 
       <section class="card dca-section" aria-labelledby="dcaTitle">
         <div class="section-head wrap">
@@ -560,9 +556,8 @@
     <script src="config.js?v=5.2"></script>
     <script src="strategy-engine.js?v=2.3"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
-    <script src="app.js?v=10.5"></script>
+    <script src="app.js?v=10.6"></script>
     <script src="rebalance.js?v=3.0"></script>
-    <script src="portfolio-dashboard.js?v=1.0"></script>
     <script src="rebalance-ocr.js?v=1.9"></script>
   </body>
 </html>

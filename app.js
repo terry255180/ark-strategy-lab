@@ -4167,6 +4167,10 @@ async function fetchPortfolioWeights() {
       singleStock: Number(data.weights.singleStock ?? 5),
       legacyEtf: Number(data.weights.legacyEtf ?? 0),
       cashReserveMet: data.cashReserveMet !== false,
+      holdings: Array.isArray(data.holdings) ? data.holdings : [],
+      satelliteHoldings: Array.isArray(data.satelliteHoldings)
+        ? data.satelliteHoldings
+        : [],
       updatedAt: String(data.updatedAt || ""),
       source: "每日更新庫存同步",
     };
@@ -4199,6 +4203,148 @@ async function fetchCoreQuotes() {
   } catch (error) {
     console.warn("Core ETF quotes unavailable", error);
   }
+}
+
+const DETAIL_PIE_COLORS = [
+  "#36d6e7",
+  "#f4b942",
+  "#48d597",
+  "#6aa9ff",
+  "#ef6384",
+  "#a78bfa",
+  "#ff8a3d",
+  "#2dd4bf",
+  "#f472b6",
+  "#84cc16",
+  "#38bdf8",
+  "#fb7185",
+  "#94a3b8",
+];
+
+function renderPortfolioDetailPies() {
+  const container = $("portfolioDetailPies");
+  if (!container) return;
+  const state = loadPortfolioV3();
+  const holdings = (state.holdings || [])
+    .map((item) => ({
+      symbol: String(item.symbol || ""),
+      name: String(item.name || item.symbol || ""),
+      bucket: String(item.bucket || ""),
+      pct: Math.max(0, Number(item.pct) || 0),
+    }))
+    .filter((item) => item.pct > 0)
+    .sort((a, b) => b.pct - a.pct);
+
+  const satHoldings = (state.satelliteHoldings || [])
+    .map((item) => ({
+      symbol: String(item.symbol || ""),
+      name: String(item.name || item.symbol || ""),
+      pct: Math.max(0, Number(item.pct) || 0),
+      isCash: Boolean(item.isCash || item.symbol === "CASH_SAT"),
+    }))
+    .filter((item) => item.pct > 0)
+    .sort((a, b) => (a.isCash === b.isCash ? b.pct - a.pct : a.isCash ? 1 : -1));
+
+  const buildDonutStops = (items, total) => {
+    if (!(total > 0) || !items.length) return "#1e2731 0% 100%";
+    let cursor = 0;
+    return items
+      .map((item, idx) => {
+        const share = (item.pct / total) * 100;
+        const start = cursor;
+        cursor += share;
+        const color = item.isCash
+          ? "#334155"
+          : DETAIL_PIE_COLORS[idx % DETAIL_PIE_COLORS.length];
+        return `${color} ${start.toFixed(2)}% ${cursor.toFixed(2)}%`;
+      })
+      .join(", ");
+  };
+
+  const totalStockPct = holdings.reduce((acc, item) => acc + item.pct, 0);
+  const stockStops = buildDonutStops(holdings, totalStockPct);
+  const stockLegend = holdings.length
+    ? holdings
+        .map((item, idx) => {
+          const color = DETAIL_PIE_COLORS[idx % DETAIL_PIE_COLORS.length];
+          const shareOfStocks =
+            totalStockPct > 0 ? (item.pct / totalStockPct) * 100 : 0;
+          return `<li class="detail-pie-item">
+            <i style="background:${color}"></i>
+            <div class="detail-pie-item-name">
+              <b>${escapeHtml(item.symbol)}</b>
+              <small>${escapeHtml(item.name)}</small>
+            </div>
+            <div class="detail-pie-item-pct">
+              ${item.pct.toFixed(1)}%
+              <em>佔股票 ${shareOfStocks.toFixed(1)}%</em>
+            </div>
+          </li>`;
+        })
+        .join("")
+    : `<li class="note">尚無個股明細比例資料，待下次「每日更新庫存」自動同步。</li>`;
+
+  const totalSatPct = satHoldings.reduce((acc, item) => acc + item.pct, 0);
+  const satCashPct = satHoldings
+    .filter((item) => item.isCash)
+    .reduce((acc, item) => acc + item.pct, 0);
+  const satInvestedPct = Math.max(0, totalSatPct - satCashPct);
+  const satStops = buildDonutStops(satHoldings, totalSatPct);
+  const satLegend = satHoldings.length
+    ? satHoldings
+        .map((item, idx) => {
+          const color = item.isCash
+            ? "#334155"
+            : DETAIL_PIE_COLORS[idx % DETAIL_PIE_COLORS.length];
+          return `<li class="detail-pie-item">
+            <i style="background:${color}"></i>
+            <div class="detail-pie-item-name">
+              <b>${escapeHtml(item.isCash ? "待命" : item.symbol)}</b>
+              <small>${escapeHtml(item.name)}</small>
+            </div>
+            <div class="detail-pie-item-pct">
+              ${item.pct.toFixed(1)}%
+              <em>${item.isCash ? "池內現金" : "佔衛星池"}</em>
+            </div>
+          </li>`;
+        })
+        .join("")
+    : `<li class="note">尚無個股波段衛星池明細，建倉同步後將自動顯示各個股佔比。</li>`;
+
+  container.innerHTML = `
+    <article class="detail-pie-card">
+      <div class="detail-pie-head">
+        <h3>全部股票配置圓餅圖</h3>
+        <small>共 ${holdings.length} 檔 · 佔總資產 ${totalStockPct.toFixed(1)}%（不含金額）</small>
+      </div>
+      <div class="detail-pie-body">
+        <div class="detail-pie-donut" style="background:conic-gradient(${stockStops})" role="img" aria-label="全部股票配置圓餅圖">
+          <div class="detail-pie-center">
+            <span>全部股票</span>
+            <strong>${holdings.length} 檔</strong>
+            <small>佔總資產 ${totalStockPct.toFixed(1)}%</small>
+          </div>
+        </div>
+        <ul class="detail-pie-legend">${stockLegend}</ul>
+      </div>
+    </article>
+    <article class="detail-pie-card">
+      <div class="detail-pie-head">
+        <h3>個股波段衛星池（獨立 100%）</h3>
+        <small>聯發科、創新服務、聯亞等右側波段建倉進度</small>
+      </div>
+      <div class="detail-pie-body">
+        <div class="detail-pie-donut" style="background:conic-gradient(${satStops})" role="img" aria-label="個股波段衛星池圓餅圖">
+          <div class="detail-pie-center">
+            <span>已建倉 / 待命</span>
+            <strong>${satInvestedPct.toFixed(0)}%</strong>
+            <small>待命 ${satCashPct.toFixed(0)}%</small>
+          </div>
+        </div>
+        <ul class="detail-pie-legend">${satLegend}</ul>
+      </div>
+    </article>
+  `;
 }
 
 function renderPortfolioV3(rebuildInputs = false) {
@@ -4257,6 +4403,8 @@ function renderPortfolioV3(rebuildInputs = false) {
     </div>
     <ul class="portfolio-pie-legend">${legendRows}</ul>
   `;
+
+  renderPortfolioDetailPies();
 
   if (grid && (rebuildInputs || !grid.children.length)) {
     const editableBuckets =
@@ -5621,6 +5769,15 @@ function bind() {
     }
     renderPortfolioV3(true);
     renderDashboard();
+  });
+  $("togglePortfolioDetailsBtn")?.addEventListener("click", () => {
+    const panel = $("portfolioDetailPies"),
+      btn = $("togglePortfolioDetailsBtn");
+    if (!panel || !btn) return;
+    const willOpen = panel.hidden;
+    panel.hidden = !willOpen;
+    btn.setAttribute("aria-expanded", String(willOpen));
+    btn.textContent = willOpen ? "收合詳細資料" : "詳細資料";
   });
   $("recordExecutionBtn")?.addEventListener("click", recordTodayExecution);
   $("etfCards")?.addEventListener("change", (event) => {
