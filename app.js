@@ -4261,6 +4261,9 @@ function renderPortfolioDetailPies() {
       .join(", ");
   };
 
+  const fmtDetailPct = (v) =>
+    v > 0 && v < 0.01 ? "<0.01%" : v < 1 ? `${v.toFixed(2)}%` : `${v.toFixed(1)}%`;
+
   const totalStockPct = holdings.reduce((acc, item) => acc + item.pct, 0);
   const stockStops = buildDonutStops(holdings, totalStockPct);
   const stockLegend = holdings.length
@@ -4276,8 +4279,8 @@ function renderPortfolioDetailPies() {
               <small>${escapeHtml(item.name)}</small>
             </div>
             <div class="detail-pie-item-pct">
-              ${item.pct.toFixed(1)}%
-              <em>佔股票 ${shareOfStocks.toFixed(1)}%</em>
+              ${fmtDetailPct(item.pct)}
+              <em>佔股票 ${fmtDetailPct(shareOfStocks)}</em>
             </div>
           </li>`;
         })
@@ -4303,7 +4306,7 @@ function renderPortfolioDetailPies() {
               <small>${escapeHtml(item.name)}</small>
             </div>
             <div class="detail-pie-item-pct">
-              ${item.pct.toFixed(1)}%
+              ${fmtDetailPct(item.pct)}
               <em>${item.isCash ? "池內現金" : "佔衛星池"}</em>
             </div>
           </li>`;
