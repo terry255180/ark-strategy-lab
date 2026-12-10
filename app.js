@@ -538,6 +538,11 @@ function calculateDecision(input) {
         totalAssets: input.totalAssets,
         price00685L: input.price00685L,
         stepAmount: input.stepAmount || rule.stepAmount || 40000,
+        extremeStepAmount: rule.extremeStepAmount || 30000,
+        recommendedGapDays: rule.recommendedGapDays ?? 3,
+        todayDate:
+          $("decisionDate")?.value ||
+          new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }),
         buyThreshold: rule.buyThreshold ?? 82,
         extremeBuyThreshold: rule.extremeBuyThreshold ?? 88,
         sellThreshold: rule.sellThreshold ?? 68,
@@ -2339,6 +2344,7 @@ function getInput() {
       cash: null,
       totalAssets: null,
       cashPct: portfolio.totalPct > 0 ? portfolio.cashPct : null,
+      leveraged2xPct: portfolio.totalPct > 0 ? portfolio.leveraged2xPct : null,
       cashReserveMet: weightsState.cashReserveMet !== false,
       price00685L: v3Quotes["00685L"] ?? null,
       price009816: v3Quotes["009816"] ?? null,
@@ -2878,7 +2884,7 @@ function decisionReasons(input, d) {
     rule = CONFIG.portfolioStrategy?.arkRule || {};
   if (s.reasons?.length) r.push(...s.reasons);
   r.push(
-    `規則門檻：水位 ≥ ${rule.buyThreshold ?? 82}% 分批買進 00685L（留 10% 現金）；≥ ${rule.extremeBuyThreshold ?? 88}% 解鎖現金至 5%～10%；${rule.sellThreshold ?? 68}%～${rule.buyThreshold ?? 82}% 觀望不操作；≤ ${rule.sellThreshold ?? 68}% 分批減碼 00685L 存回現金池。`,
+    `規則門檻：水位 ≥ ${rule.buyThreshold ?? 82}% 單步 4 萬買進 00685L（留 10% 現金）；≥ ${rule.extremeBuyThreshold ?? 88}% 解鎖現金至 5% 並改單步 3 萬；${rule.sellThreshold ?? 68}%～${rule.buyThreshold ?? 82}% 觀望；≤ ${rule.sellThreshold ?? 68}% 單步 4 萬減碼存回現金池。`,
   );
   r.push(
     `ARK 一日變化為 ${pp(d.trend.delta1D)}，相較近十日高點為 ${pp(d.trend.drawdown)}。`,
@@ -4201,7 +4207,8 @@ function renderPortfolioV3(rebuildInputs = false) {
     badge = $("portfolioUpdatedBadge");
   if (!stage) return;
   const state = loadPortfolioV3(),
-    evaluation = evaluateCurrentPortfolioV3();
+    evaluation = evaluateCurrentPortfolioV3(),
+    targetExposure = CONFIG.portfolioStrategy?.targetExposure ?? 1.15;
 
   if (badge) {
     badge.textContent = state.updatedAt
@@ -4240,11 +4247,11 @@ function renderPortfolioV3(rebuildInputs = false) {
 
   stage.innerHTML = `
     <div class="portfolio-pie-wrap">
-      <div class="portfolio-pie-donut" style="background:conic-gradient(${stops || "#1e2731 0% 100%"})" role="img" aria-label="五大資產配置圓餅圖">
+      <div class="portfolio-pie-donut" style="background:conic-gradient(${stops || "#1e2731 0% 100%"})" role="img" aria-label="資產配置圓餅圖">
         <div class="portfolio-pie-center">
-          <span>股票 / 現金</span>
-          <strong>${evaluation.equityPct.toFixed(0)} / ${evaluation.cashPct.toFixed(0)}</strong>
-          <small>${state.cashReserveMet !== false ? "現金池 ≥ 27.4 萬" : "現金池待回補"}</small>
+          <span>實質曝險（目標 ${targetExposure.toFixed(2)}x）</span>
+          <strong>${evaluation.effectiveExposure.toFixed(2)}x</strong>
+          <small>股 ${evaluation.equityPct.toFixed(0)}% / 現 ${evaluation.cashPct.toFixed(0)}%</small>
         </div>
       </div>
     </div>
@@ -4252,11 +4259,13 @@ function renderPortfolioV3(rebuildInputs = false) {
   `;
 
   if (grid && (rebuildInputs || !grid.children.length)) {
-    grid.innerHTML = evaluation.buckets
+    const editableBuckets =
+      CONFIG.portfolioStrategy?.buckets || window.ARKStrategyEngine.DEFAULT_BUCKETS;
+    grid.innerHTML = editableBuckets
       .map(
         (b) => `<div class="portfolio-bucket" style="--bucket-color:${b.color}">
           <div class="portfolio-bucket-head"><strong>${escapeHtml(b.label)}</strong><span>目標 ${b.targetPct}%</span></div>
-          <label>試算比例 %<input type="number" min="0" max="100" step="0.1" data-bucket-input="${b.key}" value="${state[b.key] ?? b.actualPct}"></label>
+          <label>試算比例 %<input type="number" min="0" max="100" step="0.1" data-bucket-input="${b.key}" value="${state[b.key] ?? 0}"></label>
         </div>`,
       )
       .join("");
@@ -4268,6 +4277,7 @@ function renderDCAPlan(input) {
     badge = $("dcaModeBadge");
   if (!grid || !badge) return;
   const dcaCfg = CONFIG.portfolioStrategy?.dca || {},
+    hasTodayArk = $("todayArk")?.value !== "",
     dca = window.ARKStrategyEngine.evaluateDCA({
       monthlyTotal: dcaCfg.monthlyTotal ?? 20000,
       coreSymbol: dcaCfg.coreSymbol || "009816",
@@ -4275,34 +4285,60 @@ function renderDCAPlan(input) {
       satelliteSymbol: dcaCfg.satelliteSymbol || "00685L",
       satelliteAmount: dcaCfg.satelliteAmount ?? 10000,
       cashReserveThreshold: dcaCfg.cashReserveThreshold ?? 274000,
+      cashFloorPct: dcaCfg.cashFloorPct ?? 10,
+      leveragedTargetPct: dcaCfg.leveragedTargetPct ?? 30,
+      sellThreshold: dcaCfg.sellThreshold ?? 68,
+      cashPct: input.cashPct,
       cashReserveMet: input.cashReserveMet,
+      leveraged2xPct: input.leveraged2xPct,
+      arkLevel: hasTodayArk ? input.todayArk : null,
       price009816: input.price009816,
       price00685L: input.price00685L,
     }),
     money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`;
 
-  badge.textContent =
-    dca.mode === "REPLENISH"
-      ? "回補模式 · 現金池低於 27.4 萬"
-      : "常態雙引擎 · 現金池已達標";
-  badge.className = `badge ${dca.mode === "REPLENISH" ? "warning" : "buy"}`;
+  const badgeMap = {
+    REPLENISH: ["warning", "開關① · 現金回補優先"],
+    NORMAL: ["buy", "開關② · 推進正二引擎"],
+    CORE_TOPUP: ["buy", "開關③ · 正二滿倉補 009816"],
+    OVERHEAT_CASH: ["warning", "開關③ · 正二滿倉遇過熱存現金"],
+  };
+  const [badgeCls, badgeText] = badgeMap[dca.mode] || ["buy", "常態雙引擎"];
+  badge.textContent = badgeText;
+  badge.className = `badge ${badgeCls}`;
 
   const coreShareText =
     input.price009816 > 0
       ? `009816 現價 NT$${input.price009816.toFixed(2)} · 約可買 ${(dca.core.estimatedShares || 0).toLocaleString("zh-TW")} 股`
       : "等待 009816 行情以換算約略股數";
 
-  const satActionTitle =
-    dca.mode === "REPLENISH"
-      ? `存入預備現金池 ${money(dca.satellite.toCashAmount)}`
-      : `買進 00685L ${money(dca.satellite.toSatelliteAmount)}`;
-
-  const satShareText =
-    dca.satellite.toSatelliteAmount > 0 && input.price00685L > 0
+  let satActionTitle = `買進 00685L ${money(dca.satellite.toSatelliteAmount)}`;
+  let satBadgeText = "開關② 買進正二";
+  let satCardCls = "normal";
+  let satShareText =
+    input.price00685L > 0
       ? `00685L 現價 NT$${input.price00685L.toFixed(2)} · 約可買 ${(dca.satellite.estimatedShares || 0).toLocaleString("zh-TW")} 股`
-      : dca.mode === "REPLENISH"
-        ? "補滿 NT$ 274,000 後自動恢復買進 00685L"
-        : "等待 00685L 行情以換算約略股數";
+      : "等待 00685L 行情以換算約略股數";
+
+  if (dca.mode === "REPLENISH") {
+    satActionTitle = `存入主現金池 ${money(dca.satellite.toCashAmount)}`;
+    satBadgeText = "開關① 回補現金";
+    satCardCls = "replenish";
+    satShareText = "補滿 ≥ 10% 且 ≥ NT$ 274,000 後自動恢復推進正二";
+  } else if (dca.mode === "OVERHEAT_CASH") {
+    satActionTitle = `存入主現金池 ${money(dca.satellite.toCashAmount)}`;
+    satBadgeText = "開關③ 過熱存現金";
+    satCardCls = "replenish";
+    satShareText = "正二已達 30% 且方舟 ≤ 68%，暫存現金墊高防禦";
+  } else if (dca.mode === "CORE_TOPUP") {
+    satActionTitle = `改買 009816 ${money(dca.satellite.toCoreAmount)}`;
+    satBadgeText = "開關③ 改補核心";
+    satCardCls = "normal";
+    satShareText =
+      input.price009816 > 0
+        ? `009816 現價 NT$${input.price009816.toFixed(2)} · 額外約可買 ${(dca.satellite.estimatedShares || 0).toLocaleString("zh-TW")} 股`
+        : "等待 009816 行情以換算約略股數";
+  }
 
   grid.innerHTML = `
     <article class="dca-card">
@@ -4314,10 +4350,10 @@ function renderDCAPlan(input) {
       <p class="dca-meta">${escapeHtml(dca.core.rule)}</p>
       <div class="dca-shares">${escapeHtml(coreShareText)}</div>
     </article>
-    <article class="dca-card ${dca.mode === "REPLENISH" ? "replenish" : "normal"}">
+    <article class="dca-card ${satCardCls}">
       <div class="dca-card-head">
-        <strong>② 動態引擎（50%）· 00685L / 預備現金池</strong>
-        <span class="badge ${dca.mode === "REPLENISH" ? "warning" : "buy"}">${dca.mode === "REPLENISH" ? "回補現金池" : "買進正二"}</span>
+        <strong>② 三段式開關（50%）· 現金 / 00685L / 009816</strong>
+        <span class="badge ${satCardCls === "replenish" ? "warning" : "buy"}">${escapeHtml(satBadgeText)}</span>
       </div>
       <div class="dca-amount">${escapeHtml(satActionTitle)}</div>
       <p class="dca-meta">${escapeHtml(dca.satellite.rule)}</p>
@@ -4360,9 +4396,9 @@ function renderDashboard() {
     weightsState = loadPortfolioV3(),
     money = (n) => `NT$ ${Math.round(n || 0).toLocaleString("zh-TW")}`,
     modeLabels = {
-      EXTREME_BUY: "極端恐慌 · 解鎖現金買 00685L",
-      GENERAL_BUY: "恐慌區 · 分批買 00685L",
-      GENERAL_SELL: "過熱區 · 分批賣 00685L",
+      EXTREME_BUY: "極端恐慌 · 解鎖 5% 單步 3 萬買 00685L",
+      GENERAL_BUY: "恐慌區 · 留 10% 單步 4 萬買 00685L",
+      GENERAL_SELL: "過熱區 · 單步 4 萬減碼 00685L",
       HOLD: "觀望區間 · 不操作",
     };
   window.currentDecision = d;
@@ -4377,28 +4413,30 @@ function renderDashboard() {
   if ($("heroCashPct")) {
     $("heroCashPct").textContent =
       weightsState.cashReserveMet !== false
-        ? "目標 15% · 現金池已達 27.4 萬"
-        : "目標 15% · 現金池低於 27.4 萬（回補中）";
+        ? "目標 15% · 主現金池達標"
+        : "目標 15% · 主現金池待回補";
   }
   if ($("heroCashFloor")) $("heroCashFloor").textContent = `${s.cashFloorPct ?? 10}%`;
   if ($("heroCashUnlock")) {
     $("heroCashUnlock").textContent =
       s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
-        ? "已解鎖現金（≥88% 下探 5%～10%）"
-        : "常態恐慌保留 10% · ≥88% 解鎖至 5%";
+        ? "已解鎖第二層（≥88% 單步 3 萬至 5%）"
+        : "第一層 10%（4 萬）· ≥88% 解鎖 5%（3 萬）";
   }
   if ($("heroPrice00685L")) {
     $("heroPrice00685L").textContent =
       input.price00685L > 0 ? `NT$ ${input.price00685L.toFixed(2)}` : "—";
   }
   if ($("heroShares00685L")) {
+    const activeStep =
+      s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
+        ? CONFIG.portfolioStrategy?.arkRule?.extremeStepAmount || 30000
+        : input.stepAmount || 40000;
     const stepShares =
-      input.price00685L > 0
-        ? Math.floor((input.stepAmount || 40000) / input.price00685L)
-        : null;
+      input.price00685L > 0 ? Math.floor(activeStep / input.price00685L) : null;
     $("heroShares00685L").textContent =
       stepShares !== null
-        ? `單步 ${Math.round((input.stepAmount || 40000) / 10000)} 萬 ≈ ${stepShares.toLocaleString("zh-TW")} 股`
+        ? `單步 ${Math.round(activeStep / 10000)} 萬 ≈ ${stepShares.toLocaleString("zh-TW")} 股`
         : "Yahoo 行情載入中";
   }
 
@@ -4407,9 +4445,9 @@ function renderDashboard() {
   $("regimeValue").textContent = modeLabels[s.mode] || "觀望區間";
   $("gapLabel").textContent =
     s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
-      ? "水位 ≥ 88% 解鎖區"
+      ? "水位 ≥ 88% 第二層解鎖"
       : s.mode === window.ARKStrategyEngine.MODES.GENERAL_BUY
-        ? "82% ≤ 水位 < 88%"
+        ? "82% ≤ 水位 < 88% 第一層"
         : s.mode === window.ARKStrategyEngine.MODES.GENERAL_SELL
           ? "水位 ≤ 68% 過熱區"
           : "68% < 水位 < 82% 觀望";
@@ -4423,17 +4461,17 @@ function renderDashboard() {
   $("speedValue").textContent =
     d.action === "BUY"
       ? s.mode === window.ARKStrategyEngine.MODES.EXTREME_BUY
-        ? "≥88% 解鎖現金"
-        : "≥82% 恐慌分批"
+        ? "≥88% 單步 3 萬"
+        : "≥82% 單步 4 萬"
       : d.action === "SELL"
-        ? "≤68% 獲利存現金"
+        ? "≤68% 單步 4 萬"
         : "減少摩擦成本";
 
   $("targetExecution").textContent =
     d.action === "BUY"
-      ? `動用預備現金買進 ${s.symbol || "00685L"}`
+      ? `動用主現金池買進 ${s.symbol || "00685L"}`
       : d.action === "SELL"
-        ? `賣出 ${s.symbol || "00685L"} 回收至現金池`
+        ? `賣出 ${s.symbol || "00685L"} 存回主現金池`
         : "維持 45/30/15/5/5 現有部位";
 
   const sharesText =
@@ -4449,13 +4487,19 @@ function renderDashboard() {
         ? `底線 ${s.cashFloorPct}% · 目前現金 ${s.cashPct.toFixed(1)}%（緩衝 ${cashBufferPct.toFixed(1)}%）`
         : `保留底線 ${s.cashFloorPct}%`
       : d.action === "SELL"
-        ? "回收資金全數存入預備現金池"
+        ? "回收資金全數存入主現金池"
         : "無需動用預備現金";
 
   const lastExec = s.lastExecution;
+  const gapTag =
+    s.daysSinceLastExecution !== null
+      ? s.daysSinceLastExecution < (CONFIG.portfolioStrategy?.arkRule?.recommendedGapDays ?? 3)
+        ? `（距今 ${s.daysSinceLastExecution} 交易日 · 建議間隔 ≥3 日）`
+        : `（已過 ${s.daysSinceLastExecution} 交易日）`
+      : "";
   $("urgencyScore").textContent = lastExec?.date
-    ? `${lastExec.date} ${lastExec.action === "BUY" ? "買" : "賣"} ${lastExec.symbol} ${money(lastExec.amount)}`
-    : "尚無執行紀錄";
+    ? `${lastExec.date} ${lastExec.action === "BUY" ? "買" : "賣"} ${lastExec.symbol} ${money(lastExec.amount)}${gapTag}`
+    : "尚無執行紀錄（建議間隔 ≥ 3 交易日）";
 
   $("actionBadge").textContent = actionZh(d.action);
   $("actionBadge").className = `badge ${d.action.toLowerCase()}`;
