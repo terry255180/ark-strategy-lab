@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-11",
   "note": "僅記錄資產部位與每檔持股配置百分比，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 43.6,
-    "leveraged2x": 16,
-    "cash": 18.6,
-    "usEquity": 10,
-    "singleStock": 0.5,
+    "marketCapEtf": 43,
+    "leveraged2x": 15.3,
+    "cash": 19.5,
+    "usEquity": 10.3,
+    "singleStock": 0.7,
     "legacyEtf": 11.2
   },
   "holdings": [
@@ -15,49 +15,55 @@
       "symbol": "009816",
       "name": "凱基台灣TOP50",
       "bucket": "marketCapEtf",
-      "pct": 18.16
+      "pct": 18.02
     },
     {
       "symbol": "00631L",
       "name": "元大台灣50正2",
       "bucket": "leveraged2x",
-      "pct": 13.07
+      "pct": 12.04
     },
     {
       "symbol": "0050",
       "name": "元大台灣50",
       "bucket": "marketCapEtf",
-      "pct": 8.82
+      "pct": 8.74
     },
     {
       "symbol": "006208",
       "name": "富邦台50",
       "bucket": "marketCapEtf",
-      "pct": 7.85
+      "pct": 7.75
     },
     {
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 6.92
+      "pct": 7.25
     },
     {
       "symbol": "2383",
       "name": "台光電",
       "bucket": "marketCapEtf",
-      "pct": 6.12
+      "pct": 5.8
     },
     {
       "symbol": "00876",
       "name": "元大全球5G（待清）",
       "bucket": "legacyEtf",
-      "pct": 4.46
+      "pct": 4.43
     },
     {
       "symbol": "00911",
       "name": "兆豐洲際半導體（待清）",
       "bucket": "legacyEtf",
-      "pct": 4.07
+      "pct": 4.05
+    },
+    {
+      "symbol": "00685L",
+      "name": "群益臺灣加權正2",
+      "bucket": "leveraged2x",
+      "pct": 3.27
     },
     {
       "symbol": "00830",
@@ -66,40 +72,40 @@
       "pct": 3.08
     },
     {
-      "symbol": "00685L",
-      "name": "群益臺灣加權正2",
-      "bucket": "leveraged2x",
-      "pct": 2.94
-    },
-    {
       "symbol": "0053",
       "name": "元大科技市值",
       "bucket": "marketCapEtf",
-      "pct": 1.61
+      "pct": 1.59
     },
     {
       "symbol": "00988A",
       "name": "主動統一全球創新（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.4
+      "pct": 1.39
     },
     {
       "symbol": "00910",
       "name": "第一金太空衛星（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.17
+      "pct": 1.19
     },
     {
       "symbol": "0052",
       "name": "富邦科技",
       "bucket": "marketCapEtf",
-      "pct": 1.09
+      "pct": 1.07
+    },
+    {
+      "symbol": "3653",
+      "name": "健策",
+      "bucket": "singleStock",
+      "pct": 0.2
     },
     {
       "symbol": "2454",
       "name": "聯發科",
       "bucket": "singleStock",
-      "pct": 0.15
+      "pct": 0.14
     },
     {
       "symbol": "00913",
@@ -111,13 +117,13 @@
       "symbol": "7828",
       "name": "創新服務",
       "bucket": "singleStock",
-      "pct": 0.11
+      "pct": 0.1
     },
     {
       "symbol": "3081",
       "name": "聯亞",
       "bucket": "singleStock",
-      "pct": 0.07
+      "pct": 0.06
     },
     {
       "symbol": "3006",
@@ -146,44 +152,49 @@
   ],
   "satelliteHoldings": [
     {
+      "symbol": "3653",
+      "name": "健策",
+      "pct": 3.15
+    },
+    {
       "symbol": "2454",
       "name": "聯發科",
-      "pct": 2.53
+      "pct": 2.32
     },
     {
       "symbol": "7828",
       "name": "創新服務",
-      "pct": 1.78
+      "pct": 1.61
     },
     {
       "symbol": "3081",
       "name": "聯亞",
-      "pct": 1.13
-    },
-    {
-      "symbol": "3006",
-      "name": "晶豪科",
-      "pct": 0.92
-    },
-    {
-      "symbol": "3037",
-      "name": "欣興",
-      "pct": 0.89
+      "pct": 1.02
     },
     {
       "symbol": "6446",
       "name": "藥華藥",
-      "pct": 0.88
+      "pct": 0.86
+    },
+    {
+      "symbol": "3037",
+      "name": "欣興",
+      "pct": 0.81
+    },
+    {
+      "symbol": "3006",
+      "name": "晶豪科",
+      "pct": 0.73
     },
     {
       "symbol": "3044",
       "name": "健鼎",
-      "pct": 0.35
+      "pct": 0.32
     },
     {
       "symbol": "CASH_SAT",
       "name": "衛星池待命現金",
-      "pct": 91.52,
+      "pct": 89.18,
       "isCash": true
     }
   ]
