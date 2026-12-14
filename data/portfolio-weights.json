@@ -3,97 +3,97 @@
   "note": "僅記錄資產部位與每檔持股配置百分比，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 45.8,
-    "leveraged2x": 16.4,
-    "cash": 18.8,
+    "marketCapEtf": 45.3,
+    "leveraged2x": 16.2,
+    "cash": 19.6,
     "usEquity": 10.3,
     "singleStock": 0.5,
-    "legacyEtf": 8.2
+    "legacyEtf": 8.1
   },
   "holdings": [
     {
       "symbol": "009816",
       "name": "凱基台灣TOP50",
       "bucket": "marketCapEtf",
-      "pct": 20.42
+      "pct": 20.21
     },
     {
       "symbol": "00631L",
       "name": "元大台灣50正2",
       "bucket": "leveraged2x",
-      "pct": 12.45
+      "pct": 12.31
     },
     {
       "symbol": "0050",
       "name": "元大台灣50",
       "bucket": "marketCapEtf",
-      "pct": 8.87
+      "pct": 8.77
     },
     {
       "symbol": "006208",
       "name": "富邦台50",
       "bucket": "marketCapEtf",
-      "pct": 7.87
+      "pct": 7.79
     },
     {
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 7.05
+      "pct": 7.11
     },
     {
       "symbol": "2383",
       "name": "台光電",
       "bucket": "marketCapEtf",
-      "pct": 5.94
+      "pct": 5.87
     },
     {
       "symbol": "00911",
       "name": "兆豐洲際半導體（待清）",
       "bucket": "legacyEtf",
-      "pct": 4.29
+      "pct": 4.25
     },
     {
       "symbol": "00685L",
       "name": "群益臺灣加權正2",
       "bucket": "leveraged2x",
-      "pct": 3.97
+      "pct": 3.92
     },
     {
       "symbol": "00830",
       "name": "國泰費城半導體",
       "bucket": "usEquity",
-      "pct": 3.25
+      "pct": 3.21
     },
     {
       "symbol": "0053",
       "name": "元大科技市值",
       "bucket": "marketCapEtf",
-      "pct": 1.61
+      "pct": 1.59
     },
     {
       "symbol": "00988A",
       "name": "主動統一全球創新（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.43
+      "pct": 1.41
     },
     {
       "symbol": "00910",
       "name": "第一金太空衛星（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.22
+      "pct": 1.21
     },
     {
       "symbol": "00876",
       "name": "元大全球5G（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.14
+      "pct": 1.13
     },
     {
       "symbol": "0052",
       "name": "富邦科技",
       "bucket": "marketCapEtf",
-      "pct": 1.09
+      "pct": 1.08
     },
     {
       "symbol": "2454",
@@ -135,7 +135,7 @@
       "symbol": "3006",
       "name": "晶豪科",
       "bucket": "singleStock",
-      "pct": 0.04
+      "pct": 0.03
     },
     {
       "symbol": "3044",
