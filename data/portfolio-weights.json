@@ -1,12 +1,12 @@
 {
-  "updatedAt": "2026-12-17",
+  "updatedAt": "2026-12-18",
   "note": "僅記錄資產部位與每檔持股配置百分比，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 45.5,
+    "marketCapEtf": 45.4,
     "leveraged2x": 16.7,
     "cash": 17.1,
-    "usEquity": 10.4,
+    "usEquity": 10.5,
     "singleStock": 2.2,
     "legacyEtf": 8.1
   },
@@ -15,19 +15,19 @@
       "symbol": "009816",
       "name": "凱基台灣TOP50",
       "bucket": "marketCapEtf",
-      "pct": 20.07
+      "pct": 20.05
     },
     {
       "symbol": "00631L",
       "name": "元大台灣50正2",
       "bucket": "leveraged2x",
-      "pct": 12.69
+      "pct": 12.67
     },
     {
       "symbol": "0050",
       "name": "元大台灣50",
       "bucket": "marketCapEtf",
-      "pct": 8.75
+      "pct": 8.74
     },
     {
       "symbol": "006208",
@@ -39,13 +39,13 @@
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 7.13
+      "pct": 7.23
     },
     {
       "symbol": "2383",
       "name": "台光電",
       "bucket": "marketCapEtf",
-      "pct": 6.21
+      "pct": 6.2
     },
     {
       "symbol": "00911",
@@ -57,7 +57,7 @@
       "symbol": "00685L",
       "name": "群益臺灣加權正2",
       "bucket": "leveraged2x",
-      "pct": 4.06
+      "pct": 4.05
     },
     {
       "symbol": "00830",
