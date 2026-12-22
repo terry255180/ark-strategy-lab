@@ -3,10 +3,10 @@
   "note": "僅記錄資產部位與每檔持股配置百分比，不含真實金額（由每日更新庫存自動同步）",
   "cashReserveMet": true,
   "weights": {
-    "marketCapEtf": 44.5,
+    "marketCapEtf": 44.6,
     "leveraged2x": 17,
     "cash": 18.9,
-    "usEquity": 10.8,
+    "usEquity": 10.6,
     "singleStock": 0.5,
     "legacyEtf": 8.4
   },
@@ -15,67 +15,67 @@
       "symbol": "009816",
       "name": "凱基台灣TOP50",
       "bucket": "marketCapEtf",
-      "pct": 20
+      "pct": 20.05
     },
     {
       "symbol": "00631L",
       "name": "元大台灣50正2",
       "bucket": "leveraged2x",
-      "pct": 12.85
+      "pct": 12.89
     },
     {
       "symbol": "0050",
       "name": "元大台灣50",
       "bucket": "marketCapEtf",
-      "pct": 8.76
+      "pct": 8.78
     },
     {
       "symbol": "006208",
       "name": "富邦台50",
       "bucket": "marketCapEtf",
-      "pct": 7.77
+      "pct": 7.79
     },
     {
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 7.5
+      "pct": 7.29
     },
     {
       "symbol": "2383",
       "name": "台光電",
       "bucket": "marketCapEtf",
-      "pct": 5.23
+      "pct": 5.24
     },
     {
       "symbol": "00911",
       "name": "兆豐洲際半導體（待清）",
       "bucket": "legacyEtf",
-      "pct": 4.39
+      "pct": 4.4
     },
     {
       "symbol": "00685L",
       "name": "群益臺灣加權正2",
       "bucket": "leveraged2x",
-      "pct": 4.1
+      "pct": 4.11
     },
     {
       "symbol": "00830",
       "name": "國泰費城半導體",
       "bucket": "usEquity",
-      "pct": 3.35
+      "pct": 3.36
     },
     {
       "symbol": "0053",
       "name": "元大科技市值",
       "bucket": "marketCapEtf",
-      "pct": 1.61
+      "pct": 1.62
     },
     {
       "symbol": "00988A",
       "name": "主動統一全球創新（待清）",
       "bucket": "legacyEtf",
-      "pct": 1.48
+      "pct": 1.49
     },
     {
       "symbol": "00910",
@@ -111,7 +111,7 @@
       "symbol": "6446",
       "name": "藥華藥",
       "bucket": "singleStock",
-      "pct": 0.1
+      "pct": 0.11
     },
     {
       "symbol": "7828",
