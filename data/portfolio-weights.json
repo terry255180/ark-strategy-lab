@@ -6,7 +6,7 @@
     "marketCapEtf": 44.6,
     "leveraged2x": 17,
     "cash": 18.9,
-    "usEquity": 10.6,
+    "usEquity": 10.7,
     "singleStock": 0.5,
     "legacyEtf": 8.4
   },
@@ -39,7 +39,7 @@
       "symbol": "US",
       "name": "美股個股（待出清）",
       "bucket": "usEquity",
-      "pct": 7.29
+      "pct": 7.32
     },
     {
       "symbol": "2383",
