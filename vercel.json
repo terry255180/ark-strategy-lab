@@ -3,7 +3,8 @@
   "functions": {
     "api/vision.js": { "maxDuration": 60 },
     "api/returns.js": { "maxDuration": 30 },
-    "api/search.js": { "maxDuration": 15 }
+    "api/search.js": { "maxDuration": 15 },
+    "api/etf-rs-top.js": { "maxDuration": 60 }
   },
   "headers": [
     {

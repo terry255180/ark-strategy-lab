@@ -150,6 +150,7 @@ window.CONFIG = Object.freeze({
   }),
   performanceEndpoint: "/api/returns",
   securitySearchEndpoint: "/api/search",
+  etfRsTopEndpoint: "/api/etf-rs-top",
   rebalance: {
     strategyVersion: "REBALANCE_V1.0",
     status: "HEURISTIC · NOT BACKTEST OPTIMIZED",

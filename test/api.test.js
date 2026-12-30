@@ -77,3 +77,78 @@ test("vision API 驗證密碼並正規化 Gemini 回應",async()=>{
     if(originalToken===undefined)delete process.env.VISION_ACCESS_TOKEN;else process.env.VISION_ACCESS_TOKEN=originalToken;
   }
 });
+
+const {calculateMultiHorizonRs,rankTaiwanEtfs}=require("../lib/tw-etfs");
+const etfRsTopHandler=require("../api/etf-rs-top");
+
+function makeSeries(length,dailyRateFn){
+  const start=Date.UTC(2026,0,2),series=[];
+  let value=100;
+  for(let i=0;i<length;i++){
+    const date=new Date(start+i*86400000).toISOString().slice(0,10);
+    if(i>0)value*=1+dailyRateFn(i);
+    series.push({date,value});
+  }
+  return series;
+}
+
+test("calculateMultiHorizonRs 可正確計算 RS60 → RS40 → RS20 趨勢向上與 2x 槓桿校正",()=>{
+  const bench=makeSeries(90,()=>0.001);
+  // 築底轉強突破的 ETF：前 50 天弱於大盤、50~69 天略整理、近 20 天大幅領先 → RS60 < RS40 < RS20 且 RS20 > 100
+  const breakout=makeSeries(90,(i)=>i<50?-0.003:i<70?-0.001:0.008);
+  const res=calculateMultiHorizonRs(breakout,bench,1);
+  assert.ok(res.rs20>res.rs40,`RS20 (${res.rs20}) 應高於 RS40 (${res.rs40})`);
+  assert.ok(res.rs40>res.rs60,`RS40 (${res.rs40}) 應高於 RS60 (${res.rs60})`);
+  assert.ok(res.rs20>100,`RS20 (${res.rs20}) 應大於 100`);
+  assert.equal(res.isUptrend,true);
+  assert.ok(res.rsSlope>0);
+
+  // 2x 槓桿 ETF（每日報酬為大盤 2 倍）經 2x 校正後 RS20 應接近 100
+  const doubleBench=makeSeries(90,()=>0.002);
+  const levRes=calculateMultiHorizonRs(doubleBench,bench,2);
+  assert.ok(Math.abs(levRes.rs20-100)<0.05,`2x 校正後 RS20 應接近 100，實得 ${levRes.rs20}`);
+});
+
+test("rankTaiwanEtfs 支援趨勢向上篩選與全部前 20 名排行並排除 0050",()=>{
+  const items=[
+    {symbol:"0050",rs20:120,rsSlope:10,isUptrend:true},
+    {symbol:"0052",rs20:115,rsSlope:6,isUptrend:true},
+    {symbol:"00881",rs20:118,rsSlope:-2,isUptrend:false},
+    {symbol:"00935",rs20:112,rsSlope:4,isUptrend:true},
+  ];
+  const up=rankTaiwanEtfs(items,{mode:"uptrend",limit:20});
+  assert.deepEqual(up.map(x=>x.symbol),["0052","00935"]);
+  const all=rankTaiwanEtfs(items,{mode:"all",limit:20});
+  assert.deepEqual(all.map(x=>x.symbol),["00881","0052","00935"]);
+});
+
+test("etf-rs-top API 會掃描台股 ETF 並回傳趨勢向上與全部前 20 名",async()=>{
+  const originalFetch=global.fetch;
+  const day=86400,start=Math.floor(Date.UTC(2026,0,2)/1000);
+  const timestamp=Array.from({length:90},(_,i)=>start+i*day);
+  const makeChart=(rateFn)=>{
+    let v=100;
+    const close=timestamp.map((_,i)=>{if(i>0)v*=1+rateFn(i);return Number(v.toFixed(4));});
+    return {chart:{result:[{timestamp,indicators:{quote:[{close}],adjclose:[{adjclose:close}]},events:{dividends:{},splits:{}}}]}};
+  };
+  global.fetch=async(url)=>{
+    if(url.includes("0050."))return {ok:true,json:async()=>makeChart(()=>0.001)};
+    if(url.includes("0052.")||url.includes("00935."))return {ok:true,json:async()=>makeChart((i)=>i<50?-0.003:i<70?-0.001:0.009)};
+    if(url.includes("0056."))return {ok:true,json:async()=>makeChart((i)=>i<60?0.005:0.0005)};
+    return {ok:false,status:404};
+  };
+  try{
+    const res=responseRecorder();
+    await etfRsTopHandler({method:"GET"},res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.payload.ok,true);
+    assert.equal(res.payload.benchmark.symbol,"0050");
+    assert.equal(res.payload.uptrendCount,2);
+    assert.deepEqual(res.payload.uptrendTop20.map(x=>x.symbol).sort(),["0052","00935"]);
+    assert.equal(res.payload.allTop20.length,3);
+    assert.ok(res.headers["Cache-Control"].includes("s-maxage=1800"));
+  }finally{
+    global.fetch=originalFetch;
+  }
+});
+

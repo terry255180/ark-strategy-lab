@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.5" />
+    <link rel="stylesheet" href="styles.css?v=6.6" />
   </head>
   <body>
     <header class="topbar">
@@ -483,21 +483,42 @@
           </span>
         </summary>
         <div class="collapsible-section-body">
-          <div class="strength-toolbar">
-            <div class="strength-add-form">
-              <label>同步密碼<input id="strengthAccessToken" type="password" autocomplete="current-password" placeholder="與圖片辨識相同"></label>
-              <label>ETF 代號<input id="strengthSymbol" inputmode="latin" maxlength="7" placeholder="例如 0050"></label>
-              <label>名稱（選填）<input id="strengthName" placeholder="ETF 中文名稱"></label>
-              <button id="strengthAddBtn" class="button secondary" type="button">新增</button>
+          <div class="strength-tabs" role="tablist" aria-label="汰弱留強檢視分頁">
+            <button type="button" class="strength-tab active" role="tab" aria-selected="true" data-strength-tab="mine">我的動態清單</button>
+            <button type="button" class="strength-tab" role="tab" aria-selected="false" data-strength-tab="top20">台股 ETF RS20 前 20 名（趨勢向上）</button>
+          </div>
+          <div id="strengthMinePanel" class="strength-tab-panel">
+            <div class="strength-toolbar">
+              <div class="strength-add-form">
+                <label>同步密碼<input id="strengthAccessToken" type="password" autocomplete="current-password" placeholder="與圖片辨識相同"></label>
+                <label>ETF 代號<input id="strengthSymbol" inputmode="latin" maxlength="7" placeholder="例如 0050"></label>
+                <label>名稱（選填）<input id="strengthName" placeholder="ETF 中文名稱"></label>
+                <button id="strengthAddBtn" class="button secondary" type="button">新增</button>
+              </div>
+              <button id="strengthRefreshBtn" class="button primary" type="button">同步並計算</button>
             </div>
-            <button id="strengthRefreshBtn" class="button primary" type="button">同步並計算</button>
+            <p id="strengthStatus" class="section-note" role="status">按「同步並計算」，從 Google Sheet 的 ETF 每日清單載入不重複標的。</p>
+            <div class="strength-summary" id="strengthSummary"></div>
+            <div class="strength-table-wrap">
+              <div id="strengthTable" class="strength-table"></div>
+            </div>
+            <p class="research-warning">本頁只比較衛星ETF與核心0050的20日資金效率。RS Ratio≥105代表明顯超越0050，保留衛星ETF；RS Ratio介於95～105之間進入觀察區；RS Ratio≤95代表明顯落後，轉回0050或更強衛星。相對0050績效＝RS Ratio−100，例如RS 117.77代表同期相對超越0050約17.77%。近5日RS變化只提供方向參考，不參與評級。</p>
           </div>
-          <p id="strengthStatus" class="section-note" role="status">按「同步並計算」，從 Google Sheet 的 ETF 每日清單載入不重複標的。</p>
-          <div class="strength-summary" id="strengthSummary"></div>
-          <div class="strength-table-wrap">
-            <div id="strengthTable" class="strength-table"></div>
+          <div id="strengthTopPanel" class="strength-tab-panel" hidden>
+            <div class="strength-top-toolbar">
+              <div class="strength-mode-toggle" role="group" aria-label="RS20 篩選模式">
+                <button type="button" class="strength-mode-btn active" data-top-mode="uptrend">趨勢向上（RS20 &gt; RS40 &gt; RS60）</button>
+                <button type="button" class="strength-mode-btn" data-top-mode="all">全部 RS20 最高前 20 名</button>
+              </div>
+              <button id="strengthTopRefreshBtn" class="button primary" type="button">重新掃描</button>
+            </div>
+            <p id="strengthTopStatus" class="section-note" role="status">切換至此分頁將自動掃描台股主要 ETF，排行 RS20 最高且 RS60 → RS40 → RS20 趨勢向上的前 20 名。</p>
+            <div class="strength-summary" id="strengthTopSummary"></div>
+            <div class="strength-table-wrap">
+              <div id="strengthTopTable" class="strength-table strength-top-table"></div>
+            </div>
+            <p class="research-warning">掃描台股掛牌主流 ETF（排除 0050 自身；2x 槓桿 ETF 依 2x 校正後再與 0050 比較）。「趨勢向上」條件為 RS20 &gt; 100 且 RS20 &gt; RS40 &gt; RS60，代表近 60 日 → 40 日 → 20 日相對 0050 的超額動能持續加速走強；斜率＝RS20 − RS60。</p>
           </div>
-          <p class="research-warning">本頁只比較衛星ETF與核心0050的20日資金效率。RS Ratio≥105代表明顯超越0050，保留衛星ETF；RS Ratio介於95～105之間進入觀察區；RS Ratio≤95代表明顯落後，轉回0050或更強衛星。相對0050績效＝RS Ratio−100，例如RS 117.77代表同期相對超越0050約17.77%。近5日RS變化只提供方向參考，不參與評級。</p>
         </div>
       </details>
 
@@ -553,7 +574,7 @@
       本系統僅供決策支援與歷史研究使用。策略參數為 V3.0（45/30/15/5/5 + 82/68 動態再平衡）規則，不代表報酬預測。
     </footer>
     <script src="vendor/tesseract/tesseract.min.js"></script>
-    <script src="config.js?v=5.2"></script>
+    <script src="config.js?v=5.3"></script>
     <script src="strategy-engine.js?v=2.3"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
     <script src="app.js?v=10.7"></script>
