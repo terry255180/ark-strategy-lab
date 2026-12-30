@@ -1923,7 +1923,7 @@ async function saveEtfListToGoogleSheet() {
 }
 
 let strengthUniverse = [], strengthBenchmarkReturn = null;
-let strengthTopData = null, strengthTopMode = "uptrend", strengthTopLoading = false;
+let strengthTopData = null, strengthTopLoading = false, strengthRs20Limit = 20, strengthRs20Category = "ALL";
 const STRENGTH_EXCLUSIONS_KEY = "arkStrategyLab.strength.exclusions.v1";
 function getStrengthExclusions() {
   try {
@@ -2112,7 +2112,7 @@ async function updateStrengthUniverse(operation, symbol, name = "") {
   await refreshStrengthUniverse({ quiet: true });
 }
 function switchStrengthTab(tab = "mine") {
-  const target = tab === "top20" ? "top20" : "mine";
+  const target = ["mine", "top20", "rs20"].includes(tab) ? tab : "mine";
   document.querySelectorAll("[data-strength-tab]").forEach((btn) => {
     const active = btn.dataset.strengthTab === target;
     btn.classList.toggle("active", active);
@@ -2120,7 +2120,8 @@ function switchStrengthTab(tab = "mine") {
   });
   if ($("strengthMinePanel")) $("strengthMinePanel").hidden = target !== "mine";
   if ($("strengthTopPanel")) $("strengthTopPanel").hidden = target !== "top20";
-  if (target === "top20" && !strengthTopData && !strengthTopLoading) {
+  if ($("strengthRs20Panel")) $("strengthRs20Panel").hidden = target !== "rs20";
+  if ((target === "top20" || target === "rs20") && !strengthTopData && !strengthTopLoading) {
     void refreshStrengthTop();
   }
 }
@@ -2128,28 +2129,19 @@ function renderStrengthTopTable() {
   const summaryEl = $("strengthTopSummary"),
     tableEl = $("strengthTopTable");
   if (!summaryEl || !tableEl) return;
-  document.querySelectorAll("[data-top-mode]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.topMode === strengthTopMode);
-  });
   if (!strengthTopData) {
     summaryEl.innerHTML = "";
-    tableEl.innerHTML = `<p class="note">按下「重新掃描」或切換至此分頁以載入台股 ETF RS20 排行。</p>`;
+    tableEl.innerHTML = `<p class="note">按下「重新掃描」或切換至此分頁以載入台股 ETF 趨勢向上排行。</p>`;
     return;
   }
   const formatReturn = (value) =>
     Number.isFinite(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(2)}%` : "—";
   const formatRs = (value) => (Number.isFinite(value) ? value.toFixed(2) : "—");
   const benchRet = strengthTopData.benchmark?.return20D;
-  const items =
-    strengthTopMode === "uptrend"
-      ? strengthTopData.uptrendTop20 || []
-      : strengthTopData.allTop20 || [];
+  const items = strengthTopData.uptrendTop20 || [];
   summaryEl.innerHTML = `<div><span>掃描台股 ETF</span><strong>${strengthTopData.availableCount ?? 0}／${strengthTopData.scannedCount ?? 0} 檔</strong></div><div><span>趨勢向上（RS20&gt;RS40&gt;RS60）</span><strong class="positive">${strengthTopData.uptrendCount ?? 0} 檔</strong></div><div><span>基準 0050 近 20 日</span><strong class="${Number(benchRet) >= 0 ? "tw-positive" : "tw-negative"}">${formatReturn(benchRet)}</strong></div>`;
   if (!items.length) {
-    tableEl.innerHTML =
-      strengthTopMode === "uptrend"
-        ? `<p class="note">目前沒有同時符合「RS20 &gt; 100 且 RS20 &gt; RS40 &gt; RS60」的台股 ETF，可切換至「全部 RS20 最高前 20 名」查看排行。</p>`
-        : `<p class="note">目前查無可用排行資料，請稍後按「重新掃描」。</p>`;
+    tableEl.innerHTML = `<p class="note">目前沒有同時符合「RS20 &gt; 100 且 RS20 &gt; RS40 &gt; RS60」的台股 ETF，可切換至「台股 ETF 純 RS20 排行」查看完整排行。</p>`;
     return;
   }
   tableEl.innerHTML = `<div class="strength-row strength-top-row strength-head"><span>排名／ETF</span><span>RS20（近5日）</span><span>RS60 → RS40 → RS20（斜率）</span><span>20日／60日報酬</span><span>趨勢狀態</span></div>${items
@@ -2166,36 +2158,85 @@ function renderStrengthTopTable() {
         Number.isFinite(item.rsSlope) && item.rsSlope >= 0 ? "slope-up" : "slope-down";
       const leveragedNote =
         item.leverage > 1 ? `<small>已做 ${item.leverage}x 槓桿校正</small>` : "";
-      const trendClass = item.isUptrend
-        ? "up"
-        : item.rs20 >= 100
-          ? "mixed"
-          : "weak";
-      const trendLabel = item.isUptrend
-        ? "趨勢向上"
-        : item.rs20 >= 100
-          ? "強勢盤整"
-          : "弱於 0050";
-      const trendDetail = item.isUptrend
-        ? `RS60→RS40→RS20 遞增，超額 +${(item.rs20 - 100).toFixed(2)}%`
-        : Number.isFinite(item.rs40) && Number.isFinite(item.rs60)
-          ? item.rs20 >= 100
-            ? `RS20 領先 0050，但未嚴格遞增`
-            : `RS20 落後 0050 ${(100 - item.rs20).toFixed(2)}%`
-          : "60日資料尚不足";
-      return `<div class="strength-row strength-top-row"><span class="strength-identity"><b>${index + 1}</b><span><strong>${escapeHtml(item.name || item.symbol)}</strong><small>${escapeHtml(item.symbol)}${item.leverage > 1 ? ` · ${item.leverage}x` : ""}<span class="strength-top-cat">${escapeHtml(item.category || "ETF")}</span></small></span></span><span class="rs-focus"><strong class="${rsClass}">${formatRs(item.rs20)}</strong><small>${change5DText}</small>${leveragedNote}</span><span class="strength-rs-chain"><strong>${formatRs(item.rs60)} → ${formatRs(item.rs40)} → ${formatRs(item.rs20)}</strong><small>斜率 <b class="${slopeClass}">${slopeText}</b></small></span><span class="strength-top-returns"><strong class="${Number(item.return20D) >= 0 ? "tw-positive" : "tw-negative"}">${formatReturn(item.return20D)}</strong><small>60日 ${formatReturn(item.return60D)}</small></span><span class="strength-trend-badge ${trendClass}"><strong>${trendLabel}</strong><small>${escapeHtml(trendDetail)}</small></span></div>`;
+      const trendDetail = `RS60→RS40→RS20 遞增，超額 +${(item.rs20 - 100).toFixed(2)}%`;
+      return `<div class="strength-row strength-top-row"><span class="strength-identity"><b>${index + 1}</b><span><strong>${escapeHtml(item.name || item.symbol)}</strong><small>${escapeHtml(item.symbol)}${item.leverage > 1 ? ` · ${item.leverage}x` : ""}<span class="strength-top-cat">${escapeHtml(item.category || "ETF")}</span></small></span></span><span class="rs-focus"><strong class="${rsClass}">${formatRs(item.rs20)}</strong><small>${change5DText}</small>${leveragedNote}</span><span class="strength-rs-chain"><strong>${formatRs(item.rs60)} → ${formatRs(item.rs40)} → ${formatRs(item.rs20)}</strong><small>斜率 <b class="${slopeClass}">${slopeText}</b></small></span><span class="strength-top-returns"><strong class="${Number(item.return20D) >= 0 ? "tw-positive" : "tw-negative"}">${formatReturn(item.return20D)}</strong><small>60日 ${formatReturn(item.return60D)}</small></span><span class="strength-trend-badge up"><strong>趨勢向上</strong><small>${escapeHtml(trendDetail)}</small></span></div>`;
+    })
+    .join("")}`;
+}
+function renderStrengthRs20Table() {
+  const summaryEl = $("strengthRs20Summary"),
+    tableEl = $("strengthRs20Table"),
+    catSelect = $("strengthRs20Category");
+  if (!summaryEl || !tableEl) return;
+  document.querySelectorAll("[data-rs20-limit]").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.rs20Limit) === strengthRs20Limit);
+  });
+  if (!strengthTopData) {
+    summaryEl.innerHTML = "";
+    tableEl.innerHTML = `<p class="note">按下「重新掃描」或切換至此分頁以載入台股 ETF 純 RS20 排行。</p>`;
+    return;
+  }
+  const sourceList = strengthTopData.allRanked || strengthTopData.allTop20 || [];
+  if (catSelect) {
+    const categories = [...new Set(sourceList.map((item) => item.category).filter(Boolean))];
+    const prevValue = strengthRs20Category;
+    catSelect.innerHTML = `<option value="ALL">全部類別（${sourceList.length} 檔）</option>${categories
+      .map((cat) => {
+        const count = sourceList.filter((item) => item.category === cat).length;
+        return `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}（${count} 檔）</option>`;
+      })
+      .join("")}`;
+    catSelect.value = categories.includes(prevValue) ? prevValue : "ALL";
+    strengthRs20Category = catSelect.value;
+  }
+  const filtered =
+    strengthRs20Category === "ALL"
+      ? sourceList
+      : sourceList.filter((item) => item.category === strengthRs20Category);
+  const stronger = filtered.filter((item) => item.rs20 >= 105).length,
+    watching = filtered.filter((item) => item.rs20 > 95 && item.rs20 < 105).length,
+    lagging = filtered.filter((item) => item.rs20 <= 95).length;
+  summaryEl.innerHTML = `<div><span>持續領先 RS20≥105</span><strong class="positive">${stronger} 檔</strong></div><div><span>觀察區 95～105</span><strong>${watching} 檔</strong></div><div><span>落後 0050 RS20≤95</span><strong class="negative">${lagging} 檔</strong></div>`;
+  const items = strengthRs20Limit > 0 ? filtered.slice(0, strengthRs20Limit) : filtered;
+  if (!items.length) {
+    tableEl.innerHTML = `<p class="note">此類別目前沒有可用的 RS20 資料。</p>`;
+    return;
+  }
+  const formatReturn = (value) =>
+    Number.isFinite(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(2)}%` : "—";
+  const formatRs = (value) => (Number.isFinite(value) ? value.toFixed(2) : "—");
+  tableEl.innerHTML = `<div class="strength-row strength-rs20-row strength-head"><span>排名／ETF</span><span>RS20（近5日）</span><span>相對0050</span><span>20日報酬</span><span>強弱評級</span></div>${items
+    .map((item, index) => {
+      const excess = Number.isFinite(item.rs20) ? round(item.rs20 - 100, 2) : null;
+      const rsClass =
+        item.rs20 >= 105 ? "rs-good" : item.rs20 <= 95 ? "rs-bad" : "rs-watch";
+      const change5DText = Number.isFinite(item.rs20Change5D)
+        ? `近5日 ${item.rs20Change5D >= 0 ? "+" : ""}${item.rs20Change5D.toFixed(2)}`
+        : "近5日 —";
+      const leveragedNote =
+        item.leverage > 1 ? `<small>已做 ${item.leverage}x 槓桿校正</small>` : "";
+      const ratingKey = item.rs20 >= 105 ? "strong" : item.rs20 <= 95 ? "rotate" : "watch";
+      const ratingLabel =
+        item.rs20 >= 105 ? "持續領先" : item.rs20 <= 95 ? "落後0050" : "觀察區";
+      const ratingDetail =
+        item.rs20 >= 105
+          ? `近20日超越0050 ${excess.toFixed(2)}%`
+          : item.rs20 <= 95
+            ? `近20日落後0050 ${Math.abs(excess).toFixed(2)}%`
+            : "RS20 位於 95～105 觀察區";
+      return `<div class="strength-row strength-rs20-row"><span class="strength-identity"><b>${index + 1}</b><span><strong>${escapeHtml(item.name || item.symbol)}</strong><small>${escapeHtml(item.symbol)}${item.leverage > 1 ? ` · ${item.leverage}x` : ""}<span class="strength-top-cat">${escapeHtml(item.category || "ETF")}</span></small></span></span><span class="rs-focus"><strong class="${rsClass}">${formatRs(item.rs20)}</strong><small>${change5DText}</small>${leveragedNote}</span><strong class="rs-excess ${Number(excess) >= 0 ? "tw-positive" : "tw-negative"}">${formatReturn(excess)}</strong><span class="strength-return"><strong class="${Number(item.return20D) >= 0 ? "tw-positive" : "tw-negative"}">${formatReturn(item.return20D)}</strong></span><span class="strength-rating rating-${ratingKey}"><strong>${ratingLabel}</strong><small>${escapeHtml(ratingDetail)}</small></span></div>`;
     })
     .join("")}`;
 }
 async function refreshStrengthTop({ force = false } = {}) {
-  const button = $("strengthTopRefreshBtn"),
-    statusEl = $("strengthTopStatus");
+  const buttons = [$("strengthTopRefreshBtn"), $("strengthRs20RefreshBtn")].filter(Boolean),
+    statuses = [$("strengthTopStatus"), $("strengthRs20Status")].filter(Boolean);
   if (strengthTopLoading) return;
   strengthTopLoading = true;
-  if (button) button.disabled = true;
-  if (statusEl) {
-    statusEl.textContent = "正在掃描台股主要 ETF（計算 RS60 / RS40 / RS20）…";
-  }
+  buttons.forEach((btn) => (btn.disabled = true));
+  statuses.forEach(
+    (el) => (el.textContent = "正在掃描台股主要 ETF（計算 RS60 / RS40 / RS20）…"),
+  );
   try {
     const base = CONFIG.etfRsTopEndpoint || "/api/etf-rs-top";
     const url = force ? `${base}?t=${Date.now()}` : base;
@@ -2205,17 +2246,21 @@ async function refreshStrengthTop({ force = false } = {}) {
     if (!payload.ok) throw new Error(payload.error || "排行資料讀取失敗");
     strengthTopData = payload;
     renderStrengthTopTable();
-    if (statusEl) {
-      statusEl.textContent = `完成：掃描 ${payload.availableCount}／${payload.scannedCount} 檔台股 ETF，符合趨勢向上 ${payload.uptrendCount} 檔；基準日 ${payload.benchmark?.latestDate || "—"}。`;
+    renderStrengthRs20Table();
+    if ($("strengthTopStatus")) {
+      $("strengthTopStatus").textContent = `完成：掃描 ${payload.availableCount}／${payload.scannedCount} 檔台股 ETF，符合趨勢向上 ${payload.uptrendCount} 檔；基準日 ${payload.benchmark?.latestDate || "—"}。`;
+    }
+    if ($("strengthRs20Status")) {
+      $("strengthRs20Status").textContent = `完成：已依 RS20 排序 ${payload.availableCount}／${payload.scannedCount} 檔台股 ETF；基準 0050 最新日 ${payload.benchmark?.latestDate || "—"}。`;
     }
   } catch (error) {
-    if (statusEl) {
-      statusEl.textContent = `無法載入台股 ETF RS20 排行：${String(error?.message || error)}`;
-    }
+    const msg = `無法載入台股 ETF RS20 排行：${String(error?.message || error)}`;
+    statuses.forEach((el) => (el.textContent = msg));
     renderStrengthTopTable();
+    renderStrengthRs20Table();
   } finally {
     strengthTopLoading = false;
-    if (button) button.disabled = false;
+    buttons.forEach((btn) => (btn.disabled = false));
   }
 }
 async function applyOcrRows() {
@@ -5989,13 +6034,20 @@ function bind() {
   document.querySelectorAll("[data-strength-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchStrengthTab(btn.dataset.strengthTab));
   });
-  document.querySelectorAll("[data-top-mode]").forEach((btn) => {
+  document.querySelectorAll("[data-rs20-limit]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      strengthTopMode = btn.dataset.topMode === "all" ? "all" : "uptrend";
-      renderStrengthTopTable();
+      strengthRs20Limit = Number(btn.dataset.rs20Limit) || 0;
+      renderStrengthRs20Table();
     });
   });
+  $("strengthRs20Category")?.addEventListener("change", (event) => {
+    strengthRs20Category = event.target.value || "ALL";
+    renderStrengthRs20Table();
+  });
   $("strengthTopRefreshBtn")?.addEventListener("click", () =>
+    refreshStrengthTop({ force: true }),
+  );
+  $("strengthRs20RefreshBtn")?.addEventListener("click", () =>
     refreshStrengthTop({ force: true }),
   );
 }
@@ -6095,6 +6147,7 @@ window.ARKStrategyLab = {
   switchStrengthTab,
   refreshStrengthTop,
   renderStrengthTopTable,
+  renderStrengthRs20Table,
   loadPortfolioV3,
   evaluateCurrentPortfolioV3,
   fetchPortfolioWeights,

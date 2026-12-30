@@ -77,6 +77,10 @@ module.exports = async function handler(req, res) {
     const uptrendAll = available.filter((item) => item.isUptrend);
     const uptrendTop20 = rankTaiwanEtfs(available, { mode: "uptrend", limit: 20 });
     const allTop20 = rankTaiwanEtfs(available, { mode: "all", limit: 20 });
+    const allRanked = rankTaiwanEtfs(available, {
+      mode: "all",
+      limit: available.length,
+    });
 
     const benchLast = benchmark.series.length - 1;
     const benchmarkReturn20D =
@@ -105,6 +109,7 @@ module.exports = async function handler(req, res) {
       uptrendCount: uptrendAll.length,
       uptrendTop20,
       allTop20,
+      allRanked,
     });
   } catch (error) {
     return res.status(502).json({

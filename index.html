@@ -22,7 +22,7 @@
       href="icons/ark-strategy-icon.jpg?v=1"
     />
     <link rel="manifest" href="manifest.webmanifest?v=1" />
-    <link rel="stylesheet" href="styles.css?v=6.6" />
+    <link rel="stylesheet" href="styles.css?v=6.7" />
   </head>
   <body>
     <header class="topbar">
@@ -485,7 +485,8 @@
         <div class="collapsible-section-body">
           <div class="strength-tabs" role="tablist" aria-label="汰弱留強檢視分頁">
             <button type="button" class="strength-tab active" role="tab" aria-selected="true" data-strength-tab="mine">我的動態清單</button>
-            <button type="button" class="strength-tab" role="tab" aria-selected="false" data-strength-tab="top20">台股 ETF RS20 前 20 名（趨勢向上）</button>
+            <button type="button" class="strength-tab" role="tab" aria-selected="false" data-strength-tab="top20">RS 趨勢向上前 20 名</button>
+            <button type="button" class="strength-tab" role="tab" aria-selected="false" data-strength-tab="rs20">台股 ETF 純 RS20 排行</button>
           </div>
           <div id="strengthMinePanel" class="strength-tab-panel">
             <div class="strength-toolbar">
@@ -506,10 +507,7 @@
           </div>
           <div id="strengthTopPanel" class="strength-tab-panel" hidden>
             <div class="strength-top-toolbar">
-              <div class="strength-mode-toggle" role="group" aria-label="RS20 篩選模式">
-                <button type="button" class="strength-mode-btn active" data-top-mode="uptrend">趨勢向上（RS20 &gt; RS40 &gt; RS60）</button>
-                <button type="button" class="strength-mode-btn" data-top-mode="all">全部 RS20 最高前 20 名</button>
-              </div>
+              <span class="badge neutral">篩選條件：RS20 &gt; 100 且 RS60 → RS40 → RS20 遞增向上</span>
               <button id="strengthTopRefreshBtn" class="button primary" type="button">重新掃描</button>
             </div>
             <p id="strengthTopStatus" class="section-note" role="status">切換至此分頁將自動掃描台股主要 ETF，排行 RS20 最高且 RS60 → RS40 → RS20 趨勢向上的前 20 名。</p>
@@ -518,6 +516,26 @@
               <div id="strengthTopTable" class="strength-table strength-top-table"></div>
             </div>
             <p class="research-warning">掃描台股掛牌主流 ETF（排除 0050 自身；2x 槓桿 ETF 依 2x 校正後再與 0050 比較）。「趨勢向上」條件為 RS20 &gt; 100 且 RS20 &gt; RS40 &gt; RS60，代表近 60 日 → 40 日 → 20 日相對 0050 的超額動能持續加速走強；斜率＝RS20 − RS60。</p>
+          </div>
+          <div id="strengthRs20Panel" class="strength-tab-panel" hidden>
+            <div class="strength-top-toolbar">
+              <div class="strength-rs20-controls">
+                <div class="strength-mode-toggle" role="group" aria-label="顯示筆數">
+                  <button type="button" class="strength-mode-btn active" data-rs20-limit="20">前 20 名</button>
+                  <button type="button" class="strength-mode-btn" data-rs20-limit="0">全部台股 ETF</button>
+                </div>
+                <select id="strengthRs20Category" class="strength-rs20-cat-select" aria-label="篩選 ETF 類別">
+                  <option value="ALL">全部類別</option>
+                </select>
+              </div>
+              <button id="strengthRs20RefreshBtn" class="button primary" type="button">重新掃描</button>
+            </div>
+            <p id="strengthRs20Status" class="section-note" role="status">切換至此分頁將自動掃描台股主要 ETF，純依 RS20（近 20 交易日相對 0050 強弱）由高到低排行。</p>
+            <div class="strength-summary" id="strengthRs20Summary"></div>
+            <div class="strength-table-wrap">
+              <div id="strengthRs20Table" class="strength-table strength-rs20-table"></div>
+            </div>
+            <p class="research-warning">本分頁不限制 RS60 → RS20 趨勢方向，純比較台股主要 ETF 最近 20 個交易日相對 0050 的 RS20 強弱（2x 槓桿 ETF 已做 2x 校正）。RS20 ≥ 105 代表明顯領先 0050；95～105 為觀察區；≤ 95 代表明顯落後 0050。</p>
           </div>
         </div>
       </details>
@@ -577,7 +595,7 @@
     <script src="config.js?v=5.3"></script>
     <script src="strategy-engine.js?v=2.3"></script>
     <script src="buy-engine-v2.js?v=3.1"></script>
-    <script src="app.js?v=10.7"></script>
+    <script src="app.js?v=10.8"></script>
     <script src="rebalance.js?v=3.0"></script>
     <script src="rebalance-ocr.js?v=1.9"></script>
   </body>

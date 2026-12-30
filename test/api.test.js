@@ -146,6 +146,8 @@ test("etf-rs-top API 會掃描台股 ETF 並回傳趨勢向上與全部前 20 �
     assert.equal(res.payload.uptrendCount,2);
     assert.deepEqual(res.payload.uptrendTop20.map(x=>x.symbol).sort(),["0052","00935"]);
     assert.equal(res.payload.allTop20.length,3);
+    assert.equal(res.payload.allRanked.length,3);
+    assert.ok(res.payload.allRanked[0].rs20>=res.payload.allRanked[1].rs20);
     assert.ok(res.headers["Cache-Control"].includes("s-maxage=1800"));
   }finally{
     global.fetch=originalFetch;
